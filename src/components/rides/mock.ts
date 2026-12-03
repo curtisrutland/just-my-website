@@ -13,6 +13,9 @@ const ZB = [90, 107, 125, 143, 161, 179];
 const base = {
   note: null as string | null,
   excludeFromStats: false,
+  cuts: null,
+  recorded: null,
+  cutSummary: null,
   avgPowerWatts: null as number | null,
   maxPowerWatts: null as number | null,
   normalizedPowerWatts: null as number | null,
@@ -159,4 +162,4 @@ function mtbStream() {
   return { resolutionSeconds: T, data: { t, lat, lon, altitude, speed, heartRate, distance } };
 }
 
-export const mockDetail: RideDetail = { ...mockRides[0], stream: mtbStream() };
+export const mockDetail: RideDetail = { ...mockRides[0], stream: mtbStream(), suggestedCuts: [] };
