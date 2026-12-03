@@ -168,10 +168,12 @@ private struct RideList: View {
         }
     }
 
-    /// `3 rides · 42.1 mi`; distance counts only rides that measured one.
+    /// `3 rides · 42.1 mi`; distance counts only rides that measured one. A ride left out of
+    /// totals (`excludeFromStats`, a recorded drive) is listed but never summed.
     private func totals(_ group: [RideSummary]) -> String {
-        let miles = Format.miles(fromMeters: group.compactMap { measured($0.distanceMeters) }.reduce(0, +))
-        let count = group.count == 1 ? "1 ride" : "\(group.count) rides"
+        let counted = group.filter { !$0.excludeFromStats }
+        let miles = Format.miles(fromMeters: counted.compactMap { measured($0.distanceMeters) }.reduce(0, +))
+        let count = counted.count == 1 ? "1 ride" : "\(counted.count) rides"
         return miles > 0 ? "\(count) · \(Format.oneDecimal(miles)) mi" : count
     }
 

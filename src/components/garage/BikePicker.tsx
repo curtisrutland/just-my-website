@@ -68,9 +68,3 @@ export function BikePicker({
     </span>
   );
 }
-
-/** How a tag was made, in a few words: "rule: GRAVEL", "you", "backfill: named in the ride". */
-export function tagProvenance(tag: { assignedBy: string; reason: string | null }): string {
-  if (tag.assignedBy === "manual") return "you";
-  return tag.reason ? `${tag.assignedBy}: ${tag.reason}` : tag.assignedBy;
-}

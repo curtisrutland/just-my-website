@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   index,
@@ -597,6 +598,10 @@ export const ride = pgTable(
     // The human layer — the ONLY surface-writable columns.
     name: text("name"),
     note: text("note"),
+    // Leave this ride out of every total (weekly rollup, stats, bike mileage) while the log still
+    // lists it: the way to say "part of this isn't a ride" (a recorded drive home) without
+    // touching a measured number (#139).
+    excludeFromStats: boolean("exclude_from_stats").notNull().default(false),
   },
   (t) => [
     index("ride_started_at_idx").on(t.startedAt),
@@ -798,6 +803,9 @@ export const garageRide = pgTable(
     sportProfileName: text("sport_profile_name"),
     movingSeconds: real("moving_seconds").notNull(),
     distanceMeters: real("distance_meters"),
+    // The ride's exclude-from-stats flag, copied like the facts above; refreshed whenever a
+    // surface hands the ride over again. An excluded ride stays tagged but leaves bike totals.
+    excludeFromStats: boolean("exclude_from_stats").notNull().default(false),
   },
   (t) => [
     // A ride is on at most one bike.

@@ -12,6 +12,7 @@ const ZB = [90, 107, 125, 143, 161, 179];
 
 const base = {
   note: null as string | null,
+  excludeFromStats: false,
   avgPowerWatts: null as number | null,
   maxPowerWatts: null as number | null,
   normalizedPowerWatts: null as number | null,

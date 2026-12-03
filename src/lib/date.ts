@@ -70,3 +70,9 @@ export function dateRange(from: string, to: string): string[] {
   for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
   return out;
 }
+
+/** The hour of day (0–23) an instant fell on in Curtis's timezone. */
+export function localHour(instantIso: string): number {
+  const h = new Intl.DateTimeFormat("en-US", { timeZone: APP_TZ, hour: "numeric", hourCycle: "h23" }).format(new Date(instantIso));
+  return Number(h) % 24;
+}

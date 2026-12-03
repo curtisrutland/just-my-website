@@ -64,7 +64,7 @@ class RidesError(RuntimeError):
 
 # PATCH accepts exactly the human layer. Anything else raises HERE, loudly, before the wire —
 # the API would 400 it anyway (.strict()); measured data is corrected by reprocess, not by edit.
-_PATCH_FIELDS = {"name": "name", "note": "note"}
+_PATCH_FIELDS = {"name": "name", "note": "note", "excludeFromStats": "excludeFromStats"}
 
 
 class RidesClient:
@@ -124,25 +124,29 @@ class RidesClient:
 
     def weekly(self, *, weeks: int = 8, sport: str = "cycling") -> dict:
         """The weekly rollup, newest week first: {"weeks": [{weekStart, rides, distanceMeters,
-        movingSeconds, totalAscentMeters, avgPowerWatts}]}. Weeks with no rides are omitted.
-        `sport="all"` covers every activity."""
+        movingSeconds, totalAscentMeters, avgPowerWatts}]}. Weeks with no rides are omitted, and
+        rides marked excludeFromStats never count. `sport="all"` covers every activity."""
         return self._request("GET", "/weekly", params={"weeks": weeks, "sport": sport})
 
     # -- the human layer (the ONLY write) ---------------------------------------
 
     def update_ride(self, ride_id: str, **fields: Any) -> dict:
-        """Write the human layer: `name` ("Big climb loop") and/or `note` ("legs felt dead, ran
-        out of water"). Pass None to clear a field. ANY other field raises — measured data is
-        immutable; a wrong number means the file gets reprocessed, not edited. Returns the
-        updated ride for inline verification."""
+        """Write the human layer: `name` ("Big climb loop"), `note` ("legs felt dead, ran out of
+        water"), and `excludeFromStats` (True leaves the ride out of every total — weekly
+        rollup, stats, bike mileage — while the log still lists it; for a ride that recorded the
+        drive home. Set it only after Curtis says so). Pass None to clear name or note. ANY other
+        field raises — measured data is immutable; a wrong number means the file gets
+        reprocessed, not edited. Returns the updated ride for inline verification."""
         unknown = set(fields) - set(_PATCH_FIELDS)
         if unknown:
             raise RidesError(
-                f"unknown field(s) {sorted(unknown)}: only 'name' and 'note' are writable — "
-                "measured data is corrected by reprocessing the file, never by editing"
+                f"unknown field(s) {sorted(unknown)}: only 'name', 'note' and 'excludeFromStats' are "
+                "writable — measured data is corrected by reprocessing the file, never by editing"
             )
+        if "excludeFromStats" in fields and not isinstance(fields["excludeFromStats"], bool):
+            raise RidesError("excludeFromStats must be True or False")
         if not fields:
-            raise RidesError("update_ride needs name and/or note")
+            raise RidesError("update_ride needs name, note and/or excludeFromStats")
         body = {_PATCH_FIELDS[k]: v for k, v in fields.items()}
         return self._request("PATCH", f"/{ride_id}", body=body)
 

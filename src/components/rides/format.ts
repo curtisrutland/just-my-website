@@ -82,3 +82,21 @@ export function rideStatLine(r: RideView): string {
 export function weekLine(w: { rides: number; dist: number; asc: number; mov: number }): string {
   return [`${w.rides} ride${w.rides === 1 ? "" : "s"}`, `${mi(w.dist)} mi`, `${ft(w.asc)} ft`, hms(w.mov)].join(" · ");
 }
+
+/** Seconds → "22h 54m" / "54m" — totals over a period (whole minutes, truncated). */
+export function hm(sec: number): string {
+  const total = Math.floor(sec / 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return h ? `${h.toLocaleString("en-US")}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+}
+
+/** Meters → "1,204.3" (miles, 1 dp, grouped) — period totals, matching `mi` on the rows below them. */
+export function miTotal(m: number): string {
+  return (m / MI).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+/** Display-unit converters for charts: meters → miles, seconds → hours, meters → feet. */
+export const toMiles = (m: number) => m / MI;
+export const toHours = (s: number) => s / 3600;
+export const toFeet = (m: number) => m * FT;

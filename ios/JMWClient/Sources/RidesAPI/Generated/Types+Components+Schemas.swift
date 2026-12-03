@@ -12,21 +12,27 @@ extension Components {
             public var name: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RidePatch/note`.
             public var note: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RidePatch/excludeFromStats`.
+            public var excludeFromStats: Swift.Bool?
             /// Creates a new `RidePatch`.
             ///
             /// - Parameters:
             ///   - name:
             ///   - note:
+            ///   - excludeFromStats:
             public init(
                 name: Swift.String? = nil,
-                note: Swift.String? = nil
+                note: Swift.String? = nil,
+                excludeFromStats: Swift.Bool? = nil
             ) {
                 self.name = name
                 self.note = note
+                self.excludeFromStats = excludeFromStats
             }
             public enum CodingKeys: String, CodingKey {
                 case name
                 case note
+                case excludeFromStats
             }
             public init(from decoder: any Swift.Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -38,9 +44,14 @@ extension Components {
                     Swift.String.self,
                     forKey: .note
                 )
+                self.excludeFromStats = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .excludeFromStats
+                )
                 try decoder.ensureNoAdditionalProperties(knownKeys: [
                     "name",
-                    "note"
+                    "note",
+                    "excludeFromStats"
                 ])
             }
         }
@@ -122,6 +133,8 @@ extension Components {
             public var name: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RideView/note`.
             public var note: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RideView/excludeFromStats`.
+            public var excludeFromStats: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/RideView/sport`.
             public var sport: Swift.String
             /// - Remark: Generated from `#/components/schemas/RideView/subSport`.
@@ -198,6 +211,7 @@ extension Components {
             ///   - id:
             ///   - name:
             ///   - note:
+            ///   - excludeFromStats:
             ///   - sport:
             ///   - subSport:
             ///   - sportProfileName:
@@ -228,6 +242,7 @@ extension Components {
                 id: Swift.String,
                 name: Swift.String? = nil,
                 note: Swift.String? = nil,
+                excludeFromStats: Swift.Bool,
                 sport: Swift.String,
                 subSport: Swift.String? = nil,
                 sportProfileName: Swift.String? = nil,
@@ -258,6 +273,7 @@ extension Components {
                 self.id = id
                 self.name = name
                 self.note = note
+                self.excludeFromStats = excludeFromStats
                 self.sport = sport
                 self.subSport = subSport
                 self.sportProfileName = sportProfileName
@@ -289,6 +305,7 @@ extension Components {
                 case id
                 case name
                 case note
+                case excludeFromStats
                 case sport
                 case subSport
                 case sportProfileName
@@ -388,6 +405,8 @@ extension Components {
             public var name: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RideDetail/note`.
             public var note: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RideDetail/excludeFromStats`.
+            public var excludeFromStats: Swift.Bool
             /// - Remark: Generated from `#/components/schemas/RideDetail/sport`.
             public var sport: Swift.String
             /// - Remark: Generated from `#/components/schemas/RideDetail/subSport`.
@@ -484,6 +503,7 @@ extension Components {
             ///   - id:
             ///   - name:
             ///   - note:
+            ///   - excludeFromStats:
             ///   - sport:
             ///   - subSport:
             ///   - sportProfileName:
@@ -515,6 +535,7 @@ extension Components {
                 id: Swift.String,
                 name: Swift.String? = nil,
                 note: Swift.String? = nil,
+                excludeFromStats: Swift.Bool,
                 sport: Swift.String,
                 subSport: Swift.String? = nil,
                 sportProfileName: Swift.String? = nil,
@@ -546,6 +567,7 @@ extension Components {
                 self.id = id
                 self.name = name
                 self.note = note
+                self.excludeFromStats = excludeFromStats
                 self.sport = sport
                 self.subSport = subSport
                 self.sportProfileName = sportProfileName
@@ -578,6 +600,7 @@ extension Components {
                 case id
                 case name
                 case note
+                case excludeFromStats
                 case sport
                 case subSport
                 case sportProfileName

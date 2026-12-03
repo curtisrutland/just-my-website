@@ -33,6 +33,14 @@
 :root {
   --band: rgba(58, 208, 214, 0.12);
   --space-unit: 8px;
+  /* Chart series (rides stats): categorical, fixed order, validated for CVD and contrast on
+   * --color-surface in both themes (dataviz validator, adjacent pairs). Slot = entity, never rank.
+   * --series-other is the neutral fold for "untagged" / "other", never a fifth hue. */
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-other: #5f6f76;
 }
 
 :root[data-theme="light"] {
@@ -47,6 +55,11 @@
   --color-warning: #b07d1c;
   --color-over: #cc3d2a;
   --band: rgba(14, 154, 160, 0.12);
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-other: #9aa6ab;
 }
 
 @layer base {
@@ -548,6 +561,54 @@
 .ride-chips {
   display: flex;
   flex-wrap: wrap;
+}
+/* Rides stats: the period bar pins to the top of the content scroller. The negative margins
+ * reach the content gutter so cards scrolling under it never show at its edges. */
+.stats-period {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--color-bg);
+  margin: 0 -24px;
+  padding: 8px 24px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.stats-period-title {
+  font-size: 22px;
+  white-space: nowrap;
+}
+.stats-period-short {
+  display: none;
+}
+@media (max-width: 768px) {
+  .stats-period {
+    margin: 0 -16px;
+    padding: 6px 16px 0;
+  }
+  /* One row on a phone: "‹ September 2026 ›" beside month · year · all. */
+  .stats-period-title {
+    font-size: 17px;
+  }
+  .stats-period-long {
+    display: none;
+  }
+  .stats-period-short {
+    display: inline;
+  }
+}
+/* Rides stats: two cards side by side on desktop, stacked on a phone. */
+.stats-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 14px;
+}
+.stats-pair > * {
+  min-width: 0;
+}
+@media (max-width: 768px) {
+  .stats-pair {
+    grid-template-columns: 1fr;
+  }
 }
 /* Upload result row: one line on desktop; file/tag/× then bar then detail stacked on mobile. */
 .ride-upload-row {

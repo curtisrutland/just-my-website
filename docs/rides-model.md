@@ -107,8 +107,8 @@ Audit columns as usual on `ride`: `id` (uuid), `createdAt`, `updatedAt`, nullabl
 
 > **Facts vs. the human layer — the ownership split, in one table this time.** Every parsed
 > column is an **ingested fact**: immutable from the surfaces, rewritten only by reprocessing
-> the file. Exactly two columns are **surface-writable**: `name` and `note`. That's the whole
-> annotation layer. Measured data is never hand-editable — a wrong watt is fixed by fixing the
+> the file. Exactly three columns are **surface-writable**: `name`, `note` and
+> `excludeFromStats` (added 2026-12-03, #139). That's the whole annotation layer. Measured data is never hand-editable — a wrong watt is fixed by fixing the
 > parser and reprocessing, not by editing the watt.
 
 ### `ride` — one row per ingested FIT activity
@@ -162,6 +162,11 @@ Summary facts (all nullable except durations — honesty about what a given devi
 Human layer (the only surface-writable columns):
 - `name` (text, nullable) — "the big climb loop". Display falls back to sport + date.
 - `note` (text, nullable) — "legs felt dead", "new saddle".
+- `excludeFromStats` (boolean, default false; #139) — "part of this isn't a ride" (the watch kept
+  recording on the drive home). The log still lists the ride; the weekly rollup, the stats page
+  and the garage's bike totals leave it out. A statement about the ride, never a correction of a
+  measured number. Set by Curtis on the ride page, or by the agent after asking him. Nothing sets
+  it automatically: a top speed over 30 mph (`PLAUSIBLE_MAX_SPEED_MPS`) only prompts the question.
 
 Indexes: partial-unique `fileHash` (live rows); partial-unique (`startedAt`, `deviceSerial`)
 (live rows); `startedAt` desc (the log); `sport`.
@@ -197,7 +202,10 @@ Deliberately short — most numbers here are *facts from the device*, not deriva
 
 - **Weekly rollup** (for the skill's marquee read + a small UI strip): per ISO week — ride
   count, `distanceMeters`, `movingSeconds`, `totalAscentMeters`, and avg power across rides
-  that have it. Sport-filterable, defaults to cycling.
+  that have it. Sport-filterable, defaults to cycling. Rides marked `excludeFromStats` never count.
+- **Stats** (`src/lib/rides/stats.ts`, the web stats page): pure functions over the ride views —
+  totals, groupings, period comparison, weekday/start-hour histograms, and the watch's own HR-zone
+  histograms summed. Sums and counts of device facts only; nothing stored, no scores.
 - **Dedupe verdicts** — "this file/activity already exists" is computed at ingest, not stored.
 
 (`localDate` is *not* here — it's stored at ingest, because the file's `localTimestamp` is a
@@ -243,15 +251,21 @@ a parser improvement back-fills history (e.g. if v1 skipped a field the SDK expo
   reporting ingested / deduped / failed. **Ride detail** is where the care goes: stat band,
   effort charts from the stream (power/HR/elevation over time), **the route map (v1)** —
   Leaflet + OSM tiles over the stream's lat/lon, simply absent for indoor rides — and inline
-  `name`/`note` editing. Server components read via repo; server actions write via the shared
-  ingest pipeline / `schema.parse → repo`. The UI never calls the API.
+  `name`/`note` editing, plus the "leave out of totals" toggle. **Stats** (`/rides/stats`, added
+  2026-12-03): how much riding in a month, a year or all time, sliced by ride type (from
+  `subSport`: mountain, gravel, road = the generic `Bike` profile, BMX) and by bike (garage tags,
+  joined by the page as a surface), with the previous period for comparison (a period in progress
+  is compared with the same days of the one before), totals over time, time by weekday and start
+  hour, and time in HR zones. Excluded rides are listed at the foot, never summed. Server
+  components read via repo; server actions write via the shared ingest pipeline /
+  `schema.parse → repo`. The UI never calls the API.
 - **Token API** (`/api/rides/**`): upload (the one publisher-token route), reads, the raw-file
   download, the human-layer `PATCH`, soft-DELETE (agent barred from hard, per kernel), reprocess.
   Standard envelope / pagination / errors.
 - **Skill** (`manage-rides`, ships with v1): the conversation surface. Marquee actions:
   **list_rides** (sport defaults to cycling; `sport=None` for everything), **get_ride** (streams
   excluded by default — the agent wants the summary, not 1,800-point arrays), **weekly** (the
-  rollup), **update_ride** (name/note — the agent writes the human layer from conversation,
+  rollup), **update_ride** (name/note/excludeFromStats — the agent writes the human layer from conversation,
   loud on unknown fields, house pattern). No upload via skill (the agent has no files); no
   reprocess via skill (a maintenance lever, not a conversation one).
 
@@ -265,7 +279,8 @@ a parser improvement back-fills history (e.g. if v1 skipped a field the SDK expo
   (inclusive bounds on `localDate` — the honest "what did I ride in July" axis), `q` (substring
   on name or `sportProfileName`, so "MTB" finds unnamed rides). Summaries only, never streams.
 - `src/app/api/rides/[id]/route.ts` — `GET` detail (`?streams=1` to include the stream arrays);
-  `PATCH` (name/note only, `.strict()`); `DELETE` (soft; `?hard=true` requires `JMW_API_KEY` and
+  `PATCH` (name/note/excludeFromStats only, `.strict()`; a change to `excludeFromStats` also
+  hands the ride to the garage's `attribute` so its copy of the flag follows); `DELETE` (soft; `?hard=true` requires `JMW_API_KEY` and
   also deletes the Blob).
 - `src/app/api/rides/[id]/reprocess/route.ts` — `POST` (normal JMW tokens; **not** publisher).
 - `src/app/api/rides/[id]/fit/route.ts` — `GET` the ride's **raw FIT file**, byte for byte as the
@@ -331,6 +346,7 @@ export const ridePatchSchema = z
   .object({
     name: z.string().trim().min(1).max(200).nullable(),
     note: z.string().trim().max(4000).nullable(),
+    excludeFromStats: z.boolean(),
   })
   .partial()
   .strict();
@@ -353,7 +369,7 @@ The only place the two tables are touched; reads exclude soft-deleted.
 - `listRides({ limit, offset, sport?, from?, to?, q? })` → summaries + count.
 - `getRide(id, { includeStream })`.
 - `weeklyStats({ weeks, sport })` → the rollup.
-- `patchRide(id, patch)` → name/note only (schema already guarantees it).
+- `patchRide(id, patch)` → name/note/excludeFromStats only (schema already guarantees it).
 - `softDeleteRide(id)` / `hardDeleteRide(id)` — hard also removes the Blob object (route-gated
   to `JMW_API_KEY`).
 
