@@ -250,7 +250,7 @@ export function timerSpansFromEvents(events: FitMessage[], startedAt: Date, endS
 }
 
 /**
- * What cutting a ride needs from its raw file (docs/ride-cuts-spec.md): every record at full
+ * What cutting a ride needs from its raw file (docs/archive/ride-cuts-spec.md): every record at full
  * resolution (the stream's channels plus temperature) and the timer-running spans. Read by the
  * repo when a ride's cuts change, and by reprocess.
  */

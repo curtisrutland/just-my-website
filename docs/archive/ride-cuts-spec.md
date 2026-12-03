@@ -1,7 +1,10 @@
 # Ride cuts: drop a recorded drive, keep the ride (#150)
 
-> **Status: DRAFT for approval** (written 2026-12-03 with Curtis). No code until it's approved.
-> When it ships, the decisions fold into `docs/rides-model.md` and this file moves to `docs/archive/`.
+> **Status: approved and built** (2026-12-03, branch `feat/ride-cuts`). The rules now live in
+> `docs/rides-model.md` §Cuts; this is the design record, with the measurements behind it. Two
+> details changed in the build: a suggested cut's edges are *sustained* stops (≥ 30 s), not any
+> stop, because 11/7's car stopped at a sign a minute after pulling out; and the 9/26 cut ends at
+> the timer stop (50:40), which the build found in the file's timer events.
 
 The richer half of #139. The "leave out of totals" flag drops a whole ride. A ride that recorded the drive home was a real ride up to the car, so dropping all of it loses real riding. A **cut** removes just the part that wasn't riding, and every total counts the rest.
 

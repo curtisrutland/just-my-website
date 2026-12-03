@@ -1,6 +1,7 @@
 "use client";
 
 import type { RideStreamView } from "@/lib/rides/types";
+import type { Shade } from "./CutPanel";
 import { hms } from "./format";
 import { nearestIndex } from "./playback";
 
@@ -29,12 +30,22 @@ function specsFor(data: RideStreamView["data"]): Spec[] {
   return out;
 }
 
+/** How each kind of range looks over the charts: cuts dimmed out, the suggestion amber, a range being picked in the accent. */
+const SHADE_STYLE: Record<Shade["kind"], { fill: string; opacity: number }> = {
+  cut: { fill: "var(--color-bg)", opacity: 0.72 },
+  suggested: { fill: "var(--color-warning)", opacity: 0.16 },
+  pending: { fill: "var(--color-accent)", opacity: 0.18 },
+};
+
 export function RideCharts({
   stream,
   displayT = null,
   onHover,
+  shades = [],
 }: {
   stream: RideStreamView;
+  /** Ranges to mark over every chart: cuts, the detector's suggestion, a range being picked. */
+  shades?: Shade[];
   /** The moment being shown (hover preview or the playback playhead), in ride seconds. */
   displayT?: number | null;
   /** Pointer preview: ride seconds under the pointer, or null on leave. */
@@ -122,6 +133,11 @@ export function RideCharts({
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: "100%", height: 84, display: "block" }}>
               <path d={c.area} fill="var(--band)" stroke="none" />
               <path d={c.line} fill="none" stroke="var(--color-accent)" strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              {shades.map((sh, k) => {
+                const x0 = (Math.max(0, sh.from) / duration) * W;
+                const x1 = (Math.min(duration, sh.to) / duration) * W;
+                return x1 > x0 ? <rect key={k} x={x0} y={0} width={x1 - x0} height={H} fill={SHADE_STYLE[sh.kind].fill} opacity={SHADE_STYLE[sh.kind].opacity} /> : null;
+              })}
               <line x1={hoverX} y1={0} x2={hoverX} y2={H} stroke={hoverIdx != null ? "var(--color-text-muted)" : "transparent"} strokeWidth={1} vectorEffect="non-scaling-stroke" />
             </svg>
           </div>

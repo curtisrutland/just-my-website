@@ -217,6 +217,33 @@ the meter said and stops.
 
 ---
 
+## Cuts — the ride without what wasn't riding (#150)
+
+Design record and measurements: `docs/archive/ride-cuts-spec.md`. The rules:
+
+- **`cuts`** (jsonb, human layer): time ranges of the recording that weren't riding, each
+  `{startSeconds, endSeconds, reason: drive | walk | other}` on the stream's clock. Null = never
+  reviewed; `[]` = reviewed, nothing cut. Written by the ride page and `PATCH`, which replace the
+  set; the repo sorts, merges and clamps, and refuses cuts that cover the whole ride.
+- **`cut_facts`** (jsonb, derived): computed by `ingest.updateRide` from the raw file whenever
+  `cuts` changes, rebuilt by reprocess, never written by a surface. `src/lib/rides/cuts.ts`:
+  the device's session totals stay the base and only what the cuts contributed is subtracted —
+  distance from the device's odometer and time from its timer spans (both exact), climbing as the
+  cut's share of our count applied to the device's total, maxima and averages from the kept
+  records. Calories are left as recorded; normalized power becomes null.
+- **This is where the view departs from "the numbers are the device's":** for a cut ride every
+  fact field is what was ridden, `recorded` holds the device's values and `cutSummary` what was
+  removed. Readers sum the main fields and get it right by default; the weekly rollup sums
+  `cut_facts` over the device columns.
+- **`suggestedCuts`** (detail read only, computed, never stored or applied): 10 s buckets at
+  ≥ 25 mph, grouped within 3 min, with ≥ 30 s of evidence; edges at the nearest sustained stop
+  (≥ 30 s), a timer stop, or the end. Measured on all 74 rides: exactly the two drives, with one
+  descent 10 s short of the threshold, which is why it only suggests. Suppressed once `cuts` is an
+  array.
+- **`excludeFromStats` stays**, for a recording with no riding in it at all.
+- Note: `movingSeconds` is the device's **timer** time (`totalTimerTime`); neither of Curtis's
+  devices writes a speed-based moving time.
+
 ## Ingestion — the write path for facts
 
 One pipeline, however the bytes arrive (web upload in v1, daemon in v2). Shared function

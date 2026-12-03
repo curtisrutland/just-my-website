@@ -605,7 +605,7 @@ const ridesSpec = {
     title: "justmy.website — rides",
     version: "0.1.0",
     description:
-      "Token API for the rides module (the second ingestion module; the first with a binary input). Garmin FIT activities are uploaded, parsed once, and become the record of what was ridden. Every parsed field is an ingested fact — immutable from the surfaces; only name, note and excludeFromStats are writable. A ride marked excludeFromStats is still listed but never summed (the weekly rollup skips it). All quantities are SI (m, s, m/s, W, bpm, kcal, °C); display units are a client concern. Generated from Zod schemas + the read types; do not hand-edit.",
+      "Token API for the rides module (the second ingestion module; the first with a binary input). Garmin FIT activities are uploaded, parsed once, and become the record of what was ridden. Every parsed field is an ingested fact — immutable from the surfaces; only name, note, excludeFromStats and cuts are writable. A ride marked excludeFromStats is still listed but never summed (the weekly rollup skips it). A ride with cuts (time ranges that weren't riding, e.g. the drive home) reads as what was ridden: its fact fields exclude the cuts, `recorded` keeps the device's values, `cutSummary` says what was removed, and the weekly rollup sums the adjusted numbers. All quantities are SI (m, s, m/s, W, bpm, kcal, °C); display units are a client concern. Generated from Zod schemas + the read types; do not hand-edit.",
   },
   security: [{ bearerAuth: [] }],
   components: {
@@ -678,12 +678,12 @@ const ridesSpec = {
         security: deviceSecurity,
         summary: "Get one ride",
         parameters: [pathParam("id"), { name: "streams", in: "query", schema: { type: "string", enum: ["1"] }, description: "include the downsampled stream arrays (heavy; off by default)" }],
-        responses: { "200": { description: "Ride detail", content: { "application/json": { schema: { $ref: "#/components/schemas/RideDetail" } } } }, ...errorResponses },
+        responses: { "200": { description: "Ride detail. `suggestedCuts` lists drives the detector found that aren't cut yet (never applied on their own: ask the rider first); always empty once the ride is reviewed.", content: { "application/json": { schema: { $ref: "#/components/schemas/RideDetail" } } } }, ...errorResponses },
       },
       patch: {
-        summary: "Write the human layer (name, note, excludeFromStats — the ONLY writable fields)",
+        summary: "Write the human layer (name, note, excludeFromStats, cuts — the ONLY writable fields)",
         description:
-          "Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. Changing it also refreshes the garage's copy, so the bike's totals follow.",
+          "Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. cuts replaces the ride's cut time ranges ([] = reviewed with nothing to cut, which hides suggestions; null = back to unreviewed); the adjusted facts are computed from the raw file, and cuts covering the whole ride are a 400. Changing excludeFromStats or cuts also refreshes the garage's copy, so the bike's totals follow.",
         parameters: [pathParam("id")],
         requestBody: jsonBody("RidePatch"),
         responses: { "200": { description: "Updated ride", content: { "application/json": { schema: { $ref: "#/components/schemas/RideView" } } } }, ...errorResponses },

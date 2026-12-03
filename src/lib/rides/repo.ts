@@ -47,7 +47,7 @@ export function deviceFactsOf(row: Ride): DeviceFacts {
  * The one view schema every read surface shares (field-parity rule). Storage-only columns
  * (fileHash, blobKey, deviceSerial, rawSession, cut_facts) stay out of the contract. A ride with
  * cuts reads as what was RIDDEN: the fact fields come from `cut_facts`, and `recorded` keeps the
- * device's values (docs/ride-cuts-spec.md).
+ * device's values (docs/archive/ride-cuts-spec.md).
  */
 export function rideToView(row: Ride): RideView {
   const device = deviceFactsOf(row);

@@ -5,9 +5,10 @@ import { revalidatePath } from "next/cache";
 import * as z from "zod";
 import { rideTitle } from "@/components/rides/format";
 import { attribute } from "@/lib/garage/repo";
+import type { Cut } from "@/lib/rides/cuts";
 import { FitDecodeError } from "@/lib/rides/fit";
-import { ingestFitFile } from "@/lib/rides/ingest";
-import { patchRide, softDeleteRide } from "@/lib/rides/repo";
+import { CutError, ingestFitFile, updateRide } from "@/lib/rides/ingest";
+import { softDeleteRide } from "@/lib/rides/repo";
 import { ridePatchSchema } from "@/lib/rides/schema";
 import { rideFacts } from "../garage/facts";
 
@@ -64,7 +65,7 @@ export async function uploadFitAction(formData: FormData): Promise<UploadOutcome
 export async function saveNameAction(id: string, name: string) {
   await requireUser();
   const patch = ridePatchSchema.parse({ name: name.trim() ? name.trim() : null });
-  await patchRide(id, patch);
+  await updateRide(id, patch);
   revalidatePath(`/rides/${id}`);
   revalidatePath("/rides");
 }
@@ -73,7 +74,7 @@ export async function saveNameAction(id: string, name: string) {
 export async function saveNoteAction(id: string, note: string) {
   await requireUser();
   const patch = ridePatchSchema.parse({ note: note.trim() ? note : null });
-  await patchRide(id, patch);
+  await updateRide(id, patch);
   revalidatePath(`/rides/${id}`);
   revalidatePath("/rides");
 }
@@ -85,7 +86,7 @@ export async function saveNoteAction(id: string, note: string) {
  */
 export async function setExcludeFromStatsAction(id: string, excludeFromStats: boolean) {
   await requireUser();
-  const ride = await patchRide(id, ridePatchSchema.parse({ excludeFromStats }));
+  const ride = await updateRide(id, ridePatchSchema.parse({ excludeFromStats }));
   if (ride) {
     try {
       await attribute([rideFacts(ride)]);
@@ -97,6 +98,36 @@ export async function setExcludeFromStatsAction(id: string, excludeFromStats: bo
   revalidatePath("/rides");
   revalidatePath("/rides/stats");
   revalidatePath("/garage");
+}
+
+/**
+ * Replace the ride's cuts (docs/archive/ride-cuts-spec.md): `[]` = reviewed, nothing to cut ("Not a
+ * drive"); null = back to unreviewed. The ride's distance and time change, so the garage's copy
+ * is refreshed the same best-effort way as the exclude flag. A refused cut comes back as `error`.
+ */
+export async function setCutsAction(id: string, cuts: Cut[] | null): Promise<{ error?: string }> {
+  await requireUser();
+  const parsed = ridePatchSchema.safeParse({ cuts });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "invalid cuts" };
+  let ride;
+  try {
+    ride = await updateRide(id, parsed.data);
+  } catch (e) {
+    if (e instanceof CutError) return { error: e.message };
+    throw e;
+  }
+  if (ride) {
+    try {
+      await attribute([rideFacts(ride)]);
+    } catch (e) {
+      console.error("garage refresh after cuts failed", e);
+    }
+  }
+  revalidatePath(`/rides/${id}`);
+  revalidatePath("/rides");
+  revalidatePath("/rides/stats");
+  revalidatePath("/garage");
+  return {};
 }
 
 /** Soft-delete (a bad upload). The raw file stays in Blob; re-uploading it restores the ride

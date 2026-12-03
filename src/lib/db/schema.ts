@@ -603,7 +603,7 @@ export const ride = pgTable(
     // touching a measured number (#139).
     excludeFromStats: boolean("exclude_from_stats").notNull().default(false),
     // Cut time ranges: parts of the recording that weren't riding (a drive), #150 /
-    // docs/ride-cuts-spec.md. Human layer. Null = never reviewed; [] = reviewed, nothing cut.
+    // docs/archive/ride-cuts-spec.md. Human layer. Null = never reviewed; [] = reviewed, nothing cut.
     cuts: jsonb("cuts"),
     // DERIVED from the raw file whenever `cuts` changes (and on reprocess): the ride's facts
     // without the cut ranges, plus what was removed. Null when nothing is cut. Never written by a

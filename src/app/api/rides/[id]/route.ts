@@ -2,10 +2,11 @@ import type { NextRequest } from "next/server";
 import { rideFacts } from "@/app/(app)/garage/facts";
 import { attribute } from "@/lib/garage/repo";
 import { requireBearer, requirePrimary, requireScope } from "@/lib/auth/tokens";
-import { notFound, parseJson } from "@/lib/http/errors";
+import { errorResponse, notFound, parseJson } from "@/lib/http/errors";
 import { noContent, ok } from "@/lib/http/responses";
 import { deleteRideFile } from "@/lib/rides/blob";
-import { getRide, hardDeleteRide, patchRide, softDeleteRide } from "@/lib/rides/repo";
+import { CutError, updateRide } from "@/lib/rides/ingest";
+import { getRide, hardDeleteRide, softDeleteRide } from "@/lib/rides/repo";
 import { ridePatchSchema } from "@/lib/rides/schema";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -21,26 +22,35 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 }
 
 /**
- * PATCH — the human layer ONLY (`name`, `note`, both clearable; `excludeFromStats`). Every
- * measured column is immutable from the surfaces — `.strict()` turns `{ avgPowerWatts: 250 }`
- * into a 400. Corrections to facts happen via POST /api/rides/{id}/reprocess.
+ * PATCH — the human layer ONLY: `name`, `note` (both clearable), `excludeFromStats`, and `cuts`
+ * (time ranges that weren't riding; replaces the set, `[]` = reviewed with nothing to cut, null =
+ * back to unreviewed). Every measured column is immutable from the surfaces — `.strict()` turns
+ * `{ avgPowerWatts: 250 }` into a 400. Corrections to facts happen via reprocess. Cuts that cover
+ * the whole ride are a 400 (that's what `excludeFromStats` is for).
  *
- * When `excludeFromStats` changes, this surface also hands the ride to the garage so its copy of
- * the flag (and so the bike's totals) follows (CONVENTIONS §9: a surface writes each module
- * through its own repo). Best-effort: the ride's write stands, and the /garage sweep refreshes it.
+ * When `excludeFromStats` or `cuts` change, this surface also hands the ride to the garage so its
+ * copied facts (the flag, the cut-adjusted distance and time) and so the bike's totals follow
+ * (CONVENTIONS §9: a surface writes each module through its own repo). Best-effort: the ride's
+ * write stands, and the /garage sweep refreshes it.
  */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const auth = requireBearer(request);
   if (!auth.ok) return auth.response;
   const parsed = await parseJson(request, ridePatchSchema);
   if (!parsed.ok) return parsed.response;
-  const ride = await patchRide((await params).id, parsed.data);
+  let ride;
+  try {
+    ride = await updateRide((await params).id, parsed.data);
+  } catch (e) {
+    if (e instanceof CutError) return errorResponse(400, "validation_error", e.message, { cuts: [e.message] });
+    throw e;
+  }
   if (!ride) return notFound("Ride not found");
-  if (parsed.data.excludeFromStats !== undefined) {
+  if (parsed.data.excludeFromStats !== undefined || parsed.data.cuts !== undefined) {
     try {
       await attribute([rideFacts(ride)]);
     } catch (e) {
-      console.error("garage refresh after exclude-from-stats failed", e);
+      console.error("garage refresh after ride update failed", e);
     }
   }
   return ok(ride);

@@ -71,7 +71,7 @@ export class CutError extends Error {
   }
 }
 
-/** The ride's facts without `cuts`, measured from its raw file (docs/ride-cuts-spec.md). */
+/** The ride's facts without `cuts`, measured from its raw file (docs/archive/ride-cuts-spec.md). */
 function cutFactsFor(row: Ride, bytes: Buffer, cuts: Cut[]): CutFacts {
   const { samples, timerSpans } = decodeFitCutInputs(bytes);
   return applyCuts(deviceFactsOf(row), samples, timerSpans, cuts);

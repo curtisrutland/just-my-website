@@ -5,7 +5,7 @@ import { applyCuts, cutsCoverAll, normalizeCuts, suggestCuts, type Cut, type Dev
 import { timerSpansFromEvents, type TimerSpan } from "./fit";
 
 /**
- * Ride cuts (docs/ride-cuts-spec.md). The fixtures are real rides exported by
+ * Ride cuts (docs/archive/ride-cuts-spec.md). The fixtures are real rides exported by
  * scripts/export-cut-fixtures.ts with no position data: the 11/7 pump track (drive at the end),
  * the 9/26 MTB ride (drive in the middle, then the timer stopped), and 10/18, the ride that came
  * closest to looking like a drive without being one.

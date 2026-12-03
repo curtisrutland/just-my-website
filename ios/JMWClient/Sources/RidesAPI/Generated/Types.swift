@@ -24,9 +24,9 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/rides/{id}`.
     /// - Remark: Generated from `#/paths//api/rides/{id}/get`.
     func getApiRidesId(_ input: Operations.GetApiRidesId.Input) async throws -> Operations.GetApiRidesId.Output
-    /// Write the human layer (name, note, excludeFromStats — the ONLY writable fields)
+    /// Write the human layer (name, note, excludeFromStats, cuts — the ONLY writable fields)
     ///
-    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. Changing it also refreshes the garage's copy, so the bike's totals follow.
+    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. cuts replaces the ride's cut time ranges ([] = reviewed with nothing to cut, which hides suggestions; null = back to unreviewed); the adjusted facts are computed from the raw file, and cuts covering the whole ride are a 400. Changing excludeFromStats or cuts also refreshes the garage's copy, so the bike's totals follow.
     ///
     /// - Remark: HTTP `PATCH /api/rides/{id}`.
     /// - Remark: Generated from `#/paths//api/rides/{id}/patch`.
@@ -104,9 +104,9 @@ extension APIProtocol {
             headers: headers
         ))
     }
-    /// Write the human layer (name, note, excludeFromStats — the ONLY writable fields)
+    /// Write the human layer (name, note, excludeFromStats, cuts — the ONLY writable fields)
     ///
-    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. Changing it also refreshes the garage's copy, so the bike's totals follow.
+    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. cuts replaces the ride's cut time ranges ([] = reviewed with nothing to cut, which hides suggestions; null = back to unreviewed); the adjusted facts are computed from the raw file, and cuts covering the whole ride are a 400. Changing excludeFromStats or cuts also refreshes the garage's copy, so the bike's totals follow.
     ///
     /// - Remark: HTTP `PATCH /api/rides/{id}`.
     /// - Remark: Generated from `#/paths//api/rides/{id}/patch`.

@@ -14,25 +14,88 @@ extension Components {
             public var note: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RidePatch/excludeFromStats`.
             public var excludeFromStats: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/RidePatch/CutsPayload`.
+            public struct CutsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RidePatch/CutsPayload/startSeconds`.
+                public var startSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RidePatch/CutsPayload/endSeconds`.
+                public var endSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RidePatch/CutsPayload/reason`.
+                @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case drive = "drive"
+                    case walk = "walk"
+                    case other = "other"
+                }
+                /// - Remark: Generated from `#/components/schemas/RidePatch/CutsPayload/reason`.
+                public var reason: Components.Schemas.RidePatch.CutsPayloadPayload.ReasonPayload
+                /// Creates a new `CutsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - startSeconds:
+                ///   - endSeconds:
+                ///   - reason:
+                public init(
+                    startSeconds: Swift.Double,
+                    endSeconds: Swift.Double,
+                    reason: Components.Schemas.RidePatch.CutsPayloadPayload.ReasonPayload
+                ) {
+                    self.startSeconds = startSeconds
+                    self.endSeconds = endSeconds
+                    self.reason = reason
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case startSeconds
+                    case endSeconds
+                    case reason
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    self.startSeconds = try container.decode(
+                        Swift.Double.self,
+                        forKey: .startSeconds
+                    )
+                    self.endSeconds = try container.decode(
+                        Swift.Double.self,
+                        forKey: .endSeconds
+                    )
+                    self.reason = try container.decode(
+                        Components.Schemas.RidePatch.CutsPayloadPayload.ReasonPayload.self,
+                        forKey: .reason
+                    )
+                    try decoder.ensureNoAdditionalProperties(knownKeys: [
+                        "startSeconds",
+                        "endSeconds",
+                        "reason"
+                    ])
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RidePatch/cuts`.
+            public typealias CutsPayload = [Components.Schemas.RidePatch.CutsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RidePatch/cuts`.
+            public var cuts: Components.Schemas.RidePatch.CutsPayload?
             /// Creates a new `RidePatch`.
             ///
             /// - Parameters:
             ///   - name:
             ///   - note:
             ///   - excludeFromStats:
+            ///   - cuts:
             public init(
                 name: Swift.String? = nil,
                 note: Swift.String? = nil,
-                excludeFromStats: Swift.Bool? = nil
+                excludeFromStats: Swift.Bool? = nil,
+                cuts: Components.Schemas.RidePatch.CutsPayload? = nil
             ) {
                 self.name = name
                 self.note = note
                 self.excludeFromStats = excludeFromStats
+                self.cuts = cuts
             }
             public enum CodingKeys: String, CodingKey {
                 case name
                 case note
                 case excludeFromStats
+                case cuts
             }
             public init(from decoder: any Swift.Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -48,10 +111,15 @@ extension Components {
                     Swift.Bool.self,
                     forKey: .excludeFromStats
                 )
+                self.cuts = try container.decodeIfPresent(
+                    Components.Schemas.RidePatch.CutsPayload.self,
+                    forKey: .cuts
+                )
                 try decoder.ensureNoAdditionalProperties(knownKeys: [
                     "name",
                     "note",
-                    "excludeFromStats"
+                    "excludeFromStats",
+                    "cuts"
                 ])
             }
         }
@@ -135,6 +203,209 @@ extension Components {
             public var note: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RideView/excludeFromStats`.
             public var excludeFromStats: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/RideView/CutsPayload`.
+            public struct CutsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideView/CutsPayload/startSeconds`.
+                public var startSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideView/CutsPayload/endSeconds`.
+                public var endSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideView/CutsPayload/reason`.
+                @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case drive = "drive"
+                    case walk = "walk"
+                    case other = "other"
+                }
+                /// - Remark: Generated from `#/components/schemas/RideView/CutsPayload/reason`.
+                public var reason: Components.Schemas.RideView.CutsPayloadPayload.ReasonPayload
+                /// Creates a new `CutsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - startSeconds:
+                ///   - endSeconds:
+                ///   - reason:
+                public init(
+                    startSeconds: Swift.Double,
+                    endSeconds: Swift.Double,
+                    reason: Components.Schemas.RideView.CutsPayloadPayload.ReasonPayload
+                ) {
+                    self.startSeconds = startSeconds
+                    self.endSeconds = endSeconds
+                    self.reason = reason
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case startSeconds
+                    case endSeconds
+                    case reason
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideView/cuts`.
+            public typealias CutsPayload = [Components.Schemas.RideView.CutsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideView/cuts`.
+            public var cuts: Components.Schemas.RideView.CutsPayload?
+            /// - Remark: Generated from `#/components/schemas/RideView/recorded`.
+            public struct RecordedPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/elapsedSeconds`.
+                public var elapsedSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/movingSeconds`.
+                public var movingSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/distanceMeters`.
+                public var distanceMeters: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/totalAscentMeters`.
+                public var totalAscentMeters: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/totalDescentMeters`.
+                public var totalDescentMeters: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/avgSpeedMps`.
+                public var avgSpeedMps: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/maxSpeedMps`.
+                public var maxSpeedMps: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/avgHeartRate`.
+                public var avgHeartRate: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/maxHeartRate`.
+                public var maxHeartRate: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/avgCadence`.
+                public var avgCadence: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/maxCadence`.
+                public var maxCadence: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/avgPowerWatts`.
+                public var avgPowerWatts: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/maxPowerWatts`.
+                public var maxPowerWatts: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/normalizedPowerWatts`.
+                public var normalizedPowerWatts: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/avgTemperatureC`.
+                public var avgTemperatureC: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/timeInHrZone`.
+                public struct TimeInHrZonePayload: Codable, Hashable, Sendable {
+                    /// - Remark: Generated from `#/components/schemas/RideView/recorded/timeInHrZone/value1`.
+                    public var value1: Components.Schemas.TimeInHrZone
+                    /// Creates a new `TimeInHrZonePayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - value1:
+                    public init(value1: Components.Schemas.TimeInHrZone) {
+                        self.value1 = value1
+                    }
+                    public init(from decoder: any Swift.Decoder) throws {
+                        self.value1 = try .init(from: decoder)
+                    }
+                    public func encode(to encoder: any Swift.Encoder) throws {
+                        try self.value1.encode(to: encoder)
+                    }
+                }
+                /// - Remark: Generated from `#/components/schemas/RideView/recorded/timeInHrZone`.
+                public var timeInHrZone: Components.Schemas.RideView.RecordedPayload.TimeInHrZonePayload?
+                /// Creates a new `RecordedPayload`.
+                ///
+                /// - Parameters:
+                ///   - elapsedSeconds:
+                ///   - movingSeconds:
+                ///   - distanceMeters:
+                ///   - totalAscentMeters:
+                ///   - totalDescentMeters:
+                ///   - avgSpeedMps:
+                ///   - maxSpeedMps:
+                ///   - avgHeartRate:
+                ///   - maxHeartRate:
+                ///   - avgCadence:
+                ///   - maxCadence:
+                ///   - avgPowerWatts:
+                ///   - maxPowerWatts:
+                ///   - normalizedPowerWatts:
+                ///   - avgTemperatureC:
+                ///   - timeInHrZone:
+                public init(
+                    elapsedSeconds: Swift.Double,
+                    movingSeconds: Swift.Double,
+                    distanceMeters: Swift.Double? = nil,
+                    totalAscentMeters: Swift.Double? = nil,
+                    totalDescentMeters: Swift.Double? = nil,
+                    avgSpeedMps: Swift.Double? = nil,
+                    maxSpeedMps: Swift.Double? = nil,
+                    avgHeartRate: Swift.Double? = nil,
+                    maxHeartRate: Swift.Double? = nil,
+                    avgCadence: Swift.Double? = nil,
+                    maxCadence: Swift.Double? = nil,
+                    avgPowerWatts: Swift.Double? = nil,
+                    maxPowerWatts: Swift.Double? = nil,
+                    normalizedPowerWatts: Swift.Double? = nil,
+                    avgTemperatureC: Swift.Double? = nil,
+                    timeInHrZone: Components.Schemas.RideView.RecordedPayload.TimeInHrZonePayload? = nil
+                ) {
+                    self.elapsedSeconds = elapsedSeconds
+                    self.movingSeconds = movingSeconds
+                    self.distanceMeters = distanceMeters
+                    self.totalAscentMeters = totalAscentMeters
+                    self.totalDescentMeters = totalDescentMeters
+                    self.avgSpeedMps = avgSpeedMps
+                    self.maxSpeedMps = maxSpeedMps
+                    self.avgHeartRate = avgHeartRate
+                    self.maxHeartRate = maxHeartRate
+                    self.avgCadence = avgCadence
+                    self.maxCadence = maxCadence
+                    self.avgPowerWatts = avgPowerWatts
+                    self.maxPowerWatts = maxPowerWatts
+                    self.normalizedPowerWatts = normalizedPowerWatts
+                    self.avgTemperatureC = avgTemperatureC
+                    self.timeInHrZone = timeInHrZone
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case elapsedSeconds
+                    case movingSeconds
+                    case distanceMeters
+                    case totalAscentMeters
+                    case totalDescentMeters
+                    case avgSpeedMps
+                    case maxSpeedMps
+                    case avgHeartRate
+                    case maxHeartRate
+                    case avgCadence
+                    case maxCadence
+                    case avgPowerWatts
+                    case maxPowerWatts
+                    case normalizedPowerWatts
+                    case avgTemperatureC
+                    case timeInHrZone
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideView/recorded`.
+            public var recorded: Components.Schemas.RideView.RecordedPayload?
+            /// - Remark: Generated from `#/components/schemas/RideView/cutSummary`.
+            public struct CutSummaryPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideView/cutSummary/distanceMeters`.
+                public var distanceMeters: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideView/cutSummary/movingSeconds`.
+                public var movingSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideView/cutSummary/elapsedSeconds`.
+                public var elapsedSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideView/cutSummary/totalAscentMeters`.
+                public var totalAscentMeters: Swift.Double
+                /// Creates a new `CutSummaryPayload`.
+                ///
+                /// - Parameters:
+                ///   - distanceMeters:
+                ///   - movingSeconds:
+                ///   - elapsedSeconds:
+                ///   - totalAscentMeters:
+                public init(
+                    distanceMeters: Swift.Double,
+                    movingSeconds: Swift.Double,
+                    elapsedSeconds: Swift.Double,
+                    totalAscentMeters: Swift.Double
+                ) {
+                    self.distanceMeters = distanceMeters
+                    self.movingSeconds = movingSeconds
+                    self.elapsedSeconds = elapsedSeconds
+                    self.totalAscentMeters = totalAscentMeters
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case distanceMeters
+                    case movingSeconds
+                    case elapsedSeconds
+                    case totalAscentMeters
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideView/cutSummary`.
+            public var cutSummary: Components.Schemas.RideView.CutSummaryPayload?
             /// - Remark: Generated from `#/components/schemas/RideView/sport`.
             public var sport: Swift.String
             /// - Remark: Generated from `#/components/schemas/RideView/subSport`.
@@ -212,6 +483,9 @@ extension Components {
             ///   - name:
             ///   - note:
             ///   - excludeFromStats:
+            ///   - cuts:
+            ///   - recorded:
+            ///   - cutSummary:
             ///   - sport:
             ///   - subSport:
             ///   - sportProfileName:
@@ -243,6 +517,9 @@ extension Components {
                 name: Swift.String? = nil,
                 note: Swift.String? = nil,
                 excludeFromStats: Swift.Bool,
+                cuts: Components.Schemas.RideView.CutsPayload? = nil,
+                recorded: Components.Schemas.RideView.RecordedPayload? = nil,
+                cutSummary: Components.Schemas.RideView.CutSummaryPayload? = nil,
                 sport: Swift.String,
                 subSport: Swift.String? = nil,
                 sportProfileName: Swift.String? = nil,
@@ -274,6 +551,9 @@ extension Components {
                 self.name = name
                 self.note = note
                 self.excludeFromStats = excludeFromStats
+                self.cuts = cuts
+                self.recorded = recorded
+                self.cutSummary = cutSummary
                 self.sport = sport
                 self.subSport = subSport
                 self.sportProfileName = sportProfileName
@@ -306,6 +586,9 @@ extension Components {
                 case name
                 case note
                 case excludeFromStats
+                case cuts
+                case recorded
+                case cutSummary
                 case sport
                 case subSport
                 case sportProfileName
@@ -407,6 +690,209 @@ extension Components {
             public var note: Swift.String?
             /// - Remark: Generated from `#/components/schemas/RideDetail/excludeFromStats`.
             public var excludeFromStats: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/RideDetail/CutsPayload`.
+            public struct CutsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideDetail/CutsPayload/startSeconds`.
+                public var startSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/CutsPayload/endSeconds`.
+                public var endSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/CutsPayload/reason`.
+                @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case drive = "drive"
+                    case walk = "walk"
+                    case other = "other"
+                }
+                /// - Remark: Generated from `#/components/schemas/RideDetail/CutsPayload/reason`.
+                public var reason: Components.Schemas.RideDetail.CutsPayloadPayload.ReasonPayload
+                /// Creates a new `CutsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - startSeconds:
+                ///   - endSeconds:
+                ///   - reason:
+                public init(
+                    startSeconds: Swift.Double,
+                    endSeconds: Swift.Double,
+                    reason: Components.Schemas.RideDetail.CutsPayloadPayload.ReasonPayload
+                ) {
+                    self.startSeconds = startSeconds
+                    self.endSeconds = endSeconds
+                    self.reason = reason
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case startSeconds
+                    case endSeconds
+                    case reason
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideDetail/cuts`.
+            public typealias CutsPayload = [Components.Schemas.RideDetail.CutsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideDetail/cuts`.
+            public var cuts: Components.Schemas.RideDetail.CutsPayload?
+            /// - Remark: Generated from `#/components/schemas/RideDetail/recorded`.
+            public struct RecordedPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/elapsedSeconds`.
+                public var elapsedSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/movingSeconds`.
+                public var movingSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/distanceMeters`.
+                public var distanceMeters: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/totalAscentMeters`.
+                public var totalAscentMeters: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/totalDescentMeters`.
+                public var totalDescentMeters: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/avgSpeedMps`.
+                public var avgSpeedMps: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/maxSpeedMps`.
+                public var maxSpeedMps: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/avgHeartRate`.
+                public var avgHeartRate: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/maxHeartRate`.
+                public var maxHeartRate: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/avgCadence`.
+                public var avgCadence: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/maxCadence`.
+                public var maxCadence: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/avgPowerWatts`.
+                public var avgPowerWatts: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/maxPowerWatts`.
+                public var maxPowerWatts: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/normalizedPowerWatts`.
+                public var normalizedPowerWatts: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/avgTemperatureC`.
+                public var avgTemperatureC: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/timeInHrZone`.
+                public struct TimeInHrZonePayload: Codable, Hashable, Sendable {
+                    /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/timeInHrZone/value1`.
+                    public var value1: Components.Schemas.TimeInHrZone
+                    /// Creates a new `TimeInHrZonePayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - value1:
+                    public init(value1: Components.Schemas.TimeInHrZone) {
+                        self.value1 = value1
+                    }
+                    public init(from decoder: any Swift.Decoder) throws {
+                        self.value1 = try .init(from: decoder)
+                    }
+                    public func encode(to encoder: any Swift.Encoder) throws {
+                        try self.value1.encode(to: encoder)
+                    }
+                }
+                /// - Remark: Generated from `#/components/schemas/RideDetail/recorded/timeInHrZone`.
+                public var timeInHrZone: Components.Schemas.RideDetail.RecordedPayload.TimeInHrZonePayload?
+                /// Creates a new `RecordedPayload`.
+                ///
+                /// - Parameters:
+                ///   - elapsedSeconds:
+                ///   - movingSeconds:
+                ///   - distanceMeters:
+                ///   - totalAscentMeters:
+                ///   - totalDescentMeters:
+                ///   - avgSpeedMps:
+                ///   - maxSpeedMps:
+                ///   - avgHeartRate:
+                ///   - maxHeartRate:
+                ///   - avgCadence:
+                ///   - maxCadence:
+                ///   - avgPowerWatts:
+                ///   - maxPowerWatts:
+                ///   - normalizedPowerWatts:
+                ///   - avgTemperatureC:
+                ///   - timeInHrZone:
+                public init(
+                    elapsedSeconds: Swift.Double,
+                    movingSeconds: Swift.Double,
+                    distanceMeters: Swift.Double? = nil,
+                    totalAscentMeters: Swift.Double? = nil,
+                    totalDescentMeters: Swift.Double? = nil,
+                    avgSpeedMps: Swift.Double? = nil,
+                    maxSpeedMps: Swift.Double? = nil,
+                    avgHeartRate: Swift.Double? = nil,
+                    maxHeartRate: Swift.Double? = nil,
+                    avgCadence: Swift.Double? = nil,
+                    maxCadence: Swift.Double? = nil,
+                    avgPowerWatts: Swift.Double? = nil,
+                    maxPowerWatts: Swift.Double? = nil,
+                    normalizedPowerWatts: Swift.Double? = nil,
+                    avgTemperatureC: Swift.Double? = nil,
+                    timeInHrZone: Components.Schemas.RideDetail.RecordedPayload.TimeInHrZonePayload? = nil
+                ) {
+                    self.elapsedSeconds = elapsedSeconds
+                    self.movingSeconds = movingSeconds
+                    self.distanceMeters = distanceMeters
+                    self.totalAscentMeters = totalAscentMeters
+                    self.totalDescentMeters = totalDescentMeters
+                    self.avgSpeedMps = avgSpeedMps
+                    self.maxSpeedMps = maxSpeedMps
+                    self.avgHeartRate = avgHeartRate
+                    self.maxHeartRate = maxHeartRate
+                    self.avgCadence = avgCadence
+                    self.maxCadence = maxCadence
+                    self.avgPowerWatts = avgPowerWatts
+                    self.maxPowerWatts = maxPowerWatts
+                    self.normalizedPowerWatts = normalizedPowerWatts
+                    self.avgTemperatureC = avgTemperatureC
+                    self.timeInHrZone = timeInHrZone
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case elapsedSeconds
+                    case movingSeconds
+                    case distanceMeters
+                    case totalAscentMeters
+                    case totalDescentMeters
+                    case avgSpeedMps
+                    case maxSpeedMps
+                    case avgHeartRate
+                    case maxHeartRate
+                    case avgCadence
+                    case maxCadence
+                    case avgPowerWatts
+                    case maxPowerWatts
+                    case normalizedPowerWatts
+                    case avgTemperatureC
+                    case timeInHrZone
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideDetail/recorded`.
+            public var recorded: Components.Schemas.RideDetail.RecordedPayload?
+            /// - Remark: Generated from `#/components/schemas/RideDetail/cutSummary`.
+            public struct CutSummaryPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideDetail/cutSummary/distanceMeters`.
+                public var distanceMeters: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/cutSummary/movingSeconds`.
+                public var movingSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/cutSummary/elapsedSeconds`.
+                public var elapsedSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/cutSummary/totalAscentMeters`.
+                public var totalAscentMeters: Swift.Double
+                /// Creates a new `CutSummaryPayload`.
+                ///
+                /// - Parameters:
+                ///   - distanceMeters:
+                ///   - movingSeconds:
+                ///   - elapsedSeconds:
+                ///   - totalAscentMeters:
+                public init(
+                    distanceMeters: Swift.Double,
+                    movingSeconds: Swift.Double,
+                    elapsedSeconds: Swift.Double,
+                    totalAscentMeters: Swift.Double
+                ) {
+                    self.distanceMeters = distanceMeters
+                    self.movingSeconds = movingSeconds
+                    self.elapsedSeconds = elapsedSeconds
+                    self.totalAscentMeters = totalAscentMeters
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case distanceMeters
+                    case movingSeconds
+                    case elapsedSeconds
+                    case totalAscentMeters
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideDetail/cutSummary`.
+            public var cutSummary: Components.Schemas.RideDetail.CutSummaryPayload?
             /// - Remark: Generated from `#/components/schemas/RideDetail/sport`.
             public var sport: Swift.String
             /// - Remark: Generated from `#/components/schemas/RideDetail/subSport`.
@@ -497,6 +983,45 @@ extension Components {
             }
             /// - Remark: Generated from `#/components/schemas/RideDetail/stream`.
             public var stream: Components.Schemas.RideDetail.StreamPayload?
+            /// - Remark: Generated from `#/components/schemas/RideDetail/SuggestedCutsPayload`.
+            public struct SuggestedCutsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideDetail/SuggestedCutsPayload/startSeconds`.
+                public var startSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/SuggestedCutsPayload/endSeconds`.
+                public var endSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/SuggestedCutsPayload/reason`.
+                @frozen public enum ReasonPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case drive = "drive"
+                    case walk = "walk"
+                    case other = "other"
+                }
+                /// - Remark: Generated from `#/components/schemas/RideDetail/SuggestedCutsPayload/reason`.
+                public var reason: Components.Schemas.RideDetail.SuggestedCutsPayloadPayload.ReasonPayload
+                /// Creates a new `SuggestedCutsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - startSeconds:
+                ///   - endSeconds:
+                ///   - reason:
+                public init(
+                    startSeconds: Swift.Double,
+                    endSeconds: Swift.Double,
+                    reason: Components.Schemas.RideDetail.SuggestedCutsPayloadPayload.ReasonPayload
+                ) {
+                    self.startSeconds = startSeconds
+                    self.endSeconds = endSeconds
+                    self.reason = reason
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case startSeconds
+                    case endSeconds
+                    case reason
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideDetail/suggestedCuts`.
+            public typealias SuggestedCutsPayload = [Components.Schemas.RideDetail.SuggestedCutsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideDetail/suggestedCuts`.
+            public var suggestedCuts: Components.Schemas.RideDetail.SuggestedCutsPayload
             /// Creates a new `RideDetail`.
             ///
             /// - Parameters:
@@ -504,6 +1029,9 @@ extension Components {
             ///   - name:
             ///   - note:
             ///   - excludeFromStats:
+            ///   - cuts:
+            ///   - recorded:
+            ///   - cutSummary:
             ///   - sport:
             ///   - subSport:
             ///   - sportProfileName:
@@ -531,11 +1059,15 @@ extension Components {
             ///   - createdAt:
             ///   - updatedAt:
             ///   - stream:
+            ///   - suggestedCuts:
             public init(
                 id: Swift.String,
                 name: Swift.String? = nil,
                 note: Swift.String? = nil,
                 excludeFromStats: Swift.Bool,
+                cuts: Components.Schemas.RideDetail.CutsPayload? = nil,
+                recorded: Components.Schemas.RideDetail.RecordedPayload? = nil,
+                cutSummary: Components.Schemas.RideDetail.CutSummaryPayload? = nil,
                 sport: Swift.String,
                 subSport: Swift.String? = nil,
                 sportProfileName: Swift.String? = nil,
@@ -562,12 +1094,16 @@ extension Components {
                 deviceProduct: Swift.String? = nil,
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
-                stream: Components.Schemas.RideDetail.StreamPayload? = nil
+                stream: Components.Schemas.RideDetail.StreamPayload? = nil,
+                suggestedCuts: Components.Schemas.RideDetail.SuggestedCutsPayload
             ) {
                 self.id = id
                 self.name = name
                 self.note = note
                 self.excludeFromStats = excludeFromStats
+                self.cuts = cuts
+                self.recorded = recorded
+                self.cutSummary = cutSummary
                 self.sport = sport
                 self.subSport = subSport
                 self.sportProfileName = sportProfileName
@@ -595,12 +1131,16 @@ extension Components {
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
                 self.stream = stream
+                self.suggestedCuts = suggestedCuts
             }
             public enum CodingKeys: String, CodingKey {
                 case id
                 case name
                 case note
                 case excludeFromStats
+                case cuts
+                case recorded
+                case cutSummary
                 case sport
                 case subSport
                 case sportProfileName
@@ -628,6 +1168,7 @@ extension Components {
                 case createdAt
                 case updatedAt
                 case stream
+                case suggestedCuts
             }
         }
         /// - Remark: Generated from `#/components/schemas/WeeklyStats`.

@@ -88,7 +88,7 @@ export type FitRide = z.infer<typeof fitRideSchema>;
 // --- The human layer: the ONLY surface write ---
 
 /**
- * One cut: a time range of the recording that wasn't riding (docs/ride-cuts-spec.md, #150).
+ * One cut: a time range of the recording that wasn't riding (docs/archive/ride-cuts-spec.md, #150).
  * Seconds from `startedAt`, the stream's clock. An end past the recording means "to the end".
  */
 export const cutSchema = z

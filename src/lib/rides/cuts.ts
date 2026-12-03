@@ -1,7 +1,7 @@
 import type { TimerSpan } from "./fit";
 
 /**
- * Ride cuts (docs/ride-cuts-spec.md, #150): time ranges of a recording that weren't riding (the
+ * Ride cuts (docs/archive/ride-cuts-spec.md, #150): time ranges of a recording that weren't riding (the
  * drive home), and what the ride's numbers are without them. Pure functions, no DB or Blob:
  *
  *  - `normalizeCuts` tidies what a surface sent (sort, merge overlaps, clamp to the recording).
@@ -264,7 +264,7 @@ function cutZones(zones: Record<string, unknown> | null, hr: (number | null)[] |
 const stopped = (sp: (number | null)[], i: number) => sp[i] != null && sp[i]! < STOP_MPS;
 
 /**
- * Suggested drives from the stored stream (docs/ride-cuts-spec.md §Detection). Vehicle evidence is
+ * Suggested drives from the stored stream (docs/archive/ride-cuts-spec.md §Detection). Vehicle evidence is
  * a bucket at ≥ 25 mph; evidence within 3 minutes is one group; a group with ≥ 30 s of evidence is
  * a drive. It starts at the last stop within 5 minutes before the group and ends at the next stop
  * after it (or where the recording breaks off), or at the end when it reaches the last 2 minutes.

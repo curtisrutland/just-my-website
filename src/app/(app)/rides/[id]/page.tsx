@@ -8,7 +8,7 @@ import { tagProvenance } from "@/components/garage/provenance";
 import { listBikes, tagsForActivities } from "@/lib/garage/repo";
 import { getRide } from "@/lib/rides/repo";
 import { tagRideAction } from "../../garage/actions";
-import { deleteRideAction, saveNameAction, saveNoteAction, setExcludeFromStatsAction } from "../actions";
+import { deleteRideAction, saveNameAction, saveNoteAction, setCutsAction, setExcludeFromStatsAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +30,7 @@ export default async function RideDetailPage({ params }: { params: Promise<{ id:
         saveNote={saveNoteAction.bind(null, id)}
         deleteRide={deleteRideAction.bind(null, id)}
         setExcluded={setExcludeFromStatsAction.bind(null, id)}
+        setCuts={setCutsAction.bind(null, id)}
         bikeSlot={
           <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <span style={{ fontFamily: "var(--font-mono)", fontSize: 9.5, letterSpacing: "0.14em", color: "var(--color-text-muted)" }}>BIKE</span>

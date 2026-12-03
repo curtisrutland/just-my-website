@@ -1,5 +1,5 @@
 /**
- * Export GPS-free test fixtures for ride cuts (src/lib/rides/cuts.test.ts, docs/ride-cuts-spec.md).
+ * Export GPS-free test fixtures for ride cuts (src/lib/rides/cuts.test.ts, docs/archive/ride-cuts-spec.md).
  *
  *   npx tsx scripts/export-cut-fixtures.ts
  *
