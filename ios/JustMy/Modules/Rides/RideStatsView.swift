@@ -361,11 +361,23 @@ private struct OverTime: View {
                     .chartForegroundStyleScale(domain: present.map(\.label), range: present.map(\.color))
                     .chartXScale(domain: keys)
                     .chartXAxis {
-                        AxisMarks(values: tickKeys(keys, isMonth: isMonth)) { value in
-                            AxisValueLabel { Text(tick(value.as(String.self) ?? "", isMonth: isMonth)) }
+                        // Every column gets a mark, but only some get a label: on a category axis
+                        // `AxisMarks(values:)` still labelled all thirty days.
+                        let ticks = Set(tickKeys(keys, isMonth: isMonth))
+                        AxisMarks { value in
+                            if let key = value.as(String.self), ticks.contains(key) {
+                                AxisValueLabel { Text(tick(key, isMonth: isMonth)) }
+                            }
                         }
                     }
-                    .chartXSelection(value: $selected)
+                    // A tap picks the column under the finger (the built-in x-selection waits for
+                    // a press-and-drag); tapping it again clears it.
+                    .chartGesture { proxy in
+                        SpatialTapGesture().onEnded { tap in
+                            let key: String? = proxy.value(atX: tap.location.x)
+                            selected = key == selected ? nil : key
+                        }
+                    }
                     .chartLegend(position: .top, alignment: .leading)
                     .frame(height: 200)
                     if let key = selected, let b = stats.buckets.first(where: { $0.key == key }) {
