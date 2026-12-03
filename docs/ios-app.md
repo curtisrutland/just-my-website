@@ -165,7 +165,8 @@ a route the app doesn't need stays off the list even if it's harmless.
 | macros | `GET /api/macros/days/{date}` |
 | weight | `GET /api/weight/rollup`, `GET /api/weight/entries`, `GET /api/weight/days/{date}` |
 | lifting | `GET /api/lifting/sessions`, `GET /api/lifting/sessions/{id}`, `GET /api/lifting/lifts/{templateId}` |
-| rides | `GET /api/rides`, `GET /api/rides/{id}` (incl. `?streams=1`), `GET /api/rides/weekly` |
+| rides | `GET /api/rides`, `GET /api/rides/{id}` (incl. `?streams=1`), `GET /api/rides/weekly`, `GET /api/rides/stats` (§11; *proposed*) |
+| garage | none of its own routes yet; `garage:read` unlocks the bike fields of `GET /api/rides/stats` (§11; *proposed*) |
 | vitals | `GET /api/vitals/summary`, `GET /api/vitals`, `GET /api/vitals/{date}` |
 | shopping | `GET /api/shopping/list` |
 
@@ -549,3 +550,117 @@ The reason to go native at all. **Not scoped until v1 and phase 2 (§6.1) ship**
   `docs/ios-design-handoff.md`; the brief is archived. The read views (#73) build to the handoff.
 - **Paid Developer Program** — not needed for v1; revisit if a "Later" item needs it.
 - **#23 (Clerk production instance)** — independent of this app, which never talks to Clerk.
+
+---
+
+## 11. Riding stats (#152)
+
+> **Status: DRAFT for approval** (2026-12-03). The web `/rides/stats` (#151) on the phone. No code
+> until it's approved.
+
+The web page answers "how much did I ride": a period (month, year, all), sliced by ride type and by
+bike, with totals against the period before, totals over time, breakdowns, when you ride, and time
+in heart-rate zones. With cuts (#150, merged) its numbers are the riding only. The app gets the same
+view, built from the same numbers.
+
+### 11.1 Decisions
+
+1. **One implementation of the numbers: a stats endpoint, `GET /api/rides/stats`.** The app reads
+   only the token API, and computing on the phone would mean a second copy of the math in Swift (and
+   of every later fix to it). The web page is refactored onto the **same builder**, so web and app
+   can't drift: a test builds the view once and checks the page renders from it.
+2. **Where the code lives.** The math is already pure functions in `src/lib/rides/stats.ts`. It gains
+   `buildRideStats(rides, query, bikes)` that assembles the whole view. The bike slice is a
+   *garage* fact, so the rides library never imports the garage: `bikes` is plain data
+   (`{ bikes: [{id, name}], tagOf: rideId → bikeId }`) that the **surfaces** fetch from the garage
+   repo and pass in, as the web page already does. The route and the page are surfaces, so this join
+   is allowed (CONVENTIONS §9); nothing here is an interpretive module.
+3. **Scope: a new `garage:read`, and the bike slice only for callers that hold it.** Bike names and
+   tags are garage data, and handing them out under `rides:read` would blur the module line the
+   scope model draws. So:
+   - the route requires `rides:read`;
+   - the bike fields (the bike filter, the split-by-bike buckets, the by-bike breakdown) are
+     included only when the caller also holds `garage:read`, and are `null` otherwise. A ride-type
+     view still works without it.
+   - `PHONE_SCOPES` gains `garage:read`. **The phone re-pairs once** from `/settings/devices`,
+     because a device token's scopes are fixed when it's minted; until then the app shows the stats
+     without bikes and a one-line "re-pair to see bikes".
+   - The env tokens (full key, agent) pass every scope check, as today.
+4. **One request per period and slice; metric and split are the phone's.** The response carries
+   every metric (rides, distance, time, climbing) for every bucket, split both by type and by bike,
+   so switching the chart's metric or split never refetches. Period, type and bike are query
+   parameters, because they change which rides count.
+5. **Where it lives in the app: Training › Rides › Stats.** Tapping the week card at the top of the
+   Rides list pushes it, and so does a `chart.bar` toolbar button. No new tab.
+
+### 11.2 The endpoint
+
+`GET /api/rides/stats?period=&type=&bike=` (`rides:read`; bike fields need `garage:read`).
+
+- `period`: `YYYY-MM`, `YYYY` or `all`; default the current month (America/Chicago).
+- `type`: `mountain | gravel | road | bmx | other`. `bike`: a bike id or `untagged` (ignored, and
+  reported as ignored, without `garage:read`).
+
+The response (`rideStatsSchema` in `src/lib/rides/schema.ts`; OpenAPI and the Swift client are
+generated from it):
+
+| Field | What |
+|---|---|
+| `period` | `{kind, param, from, to, inProgress, previousParam, nextParam}` (`nextParam` null when the next period is in the future) |
+| `comparison` | `{from, to, partial}` or null: the same days of the period before while one is in progress; null before the log began; `partial` when it starts before the first ride |
+| `slice` | `{type, bike}` as applied |
+| `totals`, `previousTotals` | `{rides, distanceMeters, movingSeconds, totalAscentMeters, days}`; `previousTotals` null with no comparison |
+| `types` | the ride types, fixed order, each `{key, label, slot}` (`slot` = its color, 1–4, or `other`) |
+| `bikes` | `{id, name, slot}` by garage order (5th on fold into `other`), or null without `garage:read` |
+| `buckets` | the chart's columns, empty ones included: `{key, from, to, byType: {key: Totals}, byBike: {id \| "other": Totals} \| null}` |
+| `byType`, `byBike` | the breakdowns, biggest first by distance (the phone re-sorts by its metric) |
+| `weekday` | 7 × `{rides, movingSeconds}`, Monday first |
+| `startHour` | 24 × `{rides, movingSeconds}`, local start hour |
+| `hrZones` | `{seconds[7], limits[6] as {min, max}, latestLimits[6] \| null, rides}` |
+| `leftOut` | rides in the period marked `excludeFromStats`: `{id, localDate, title}` |
+| `suspect` | counted rides topping 30 mph: `{id, localDate, title, maxSpeedMps}` |
+
+Units are SI, like every rides read; miles, hours and feet are the phone's job.
+
+### 11.3 The screen
+
+Built to the existing design language (`docs/ios-design-handoff.md`): grouped background, cards,
+SF Mono digits, Swift Charts.
+
+- **Period bar, pinned** (`.safeAreaInset(edge: .top)`): `‹ November 2026 ›`, and a menu for
+  month / year / all. "so far" while the period is in progress.
+- **Slice:** two menus, ride type and bike (the bike menu hidden without `garage:read`).
+- **Totals:** a two-column grid, each number with its change against the comparison
+  ("▼ 16% vs Oct", "vs Nov 1–3").
+- **Over time:** a stacked `BarMark` chart, a segmented picker for distance / time / climbing /
+  rides and another for split by type / bike. Tap a bar for its numbers. In a year or all-time
+  view, tap a month to open that month.
+- **Breakdowns:** by type and by bike, each row a colored bar and its four numbers; tapping one
+  applies that slice.
+- **When:** time by weekday and by start hour, two small bar charts.
+- **Heart rate:** time in each zone, with the latest ride's limits.
+- **Footnotes:** rides left out of totals and counted rides topping 30 mph, each opening the ride.
+- **Colors:** the web's validated `--series-*` palette becomes named colors (`Series1`–`Series4`,
+  `SeriesOther`) in the asset catalog, light and dark, so a bike is the same color on both.
+
+### 11.4 Build order (one PR)
+
+1. `buildRideStats` + `rideStatsSchema` in `src/lib/rides`, with tests; the web page refactored
+   onto it, its numbers unchanged (checked against today's page).
+2. The route, `garage:read` in `MODULE_SCOPES` and `PHONE_SCOPES`, the §3.4 allowlist rows, and the
+   auth tests (a device token without `garage:read` gets no bike fields). OpenAPI + Swift client.
+3. The screen, built and checked in the simulator against a local server. (The installed app talks
+   to production, which won't have the route until this merges.)
+4. Re-pair the phone; check it on the device.
+
+**Done when** the app and `/rides/stats` show the same numbers for the same period and slice.
+Spot-check, November 2026 with the two drives cut: **16 rides, 116.7 mi, 22h 47m, 7,444 ft,
+13 days**.
+
+### 11.5 Out of scope
+
+- Writing anything from the stats screen (cuts, the exclude flag): that's the ride page's job, on
+  the phone in phase 2 (§6.1).
+- A garage tab. `garage:read` arrives here only for the bike slice; its routes join §3.4 when a
+  garage screen does.
+- Widgets for these numbers (§9).
