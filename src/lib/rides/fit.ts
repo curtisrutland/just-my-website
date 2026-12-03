@@ -219,6 +219,55 @@ export function decodeFitSamples(bytes: Buffer): { startedAt: Date; data: Record
   return { startedAt, data: samplesFromRecords(messages.recordMesgs ?? [], startedAt) };
 }
 
+/** A span of seconds-from-start during which the device's timer was running. */
+export type TimerSpan = [startSeconds: number, endSeconds: number];
+
+/**
+ * The timer-running spans, from the file's `timer` start/stop events (the device's own clock for
+ * `totalTimerTime`, which the module stores as `movingSeconds`). A timer still running at the end
+ * runs to `endSeconds` (the session's last moment). Checked against all 74 real rides on
+ * 2026-12-03: the spans add up to the device's totalTimerTime within 2 s.
+ */
+export function timerSpansFromEvents(events: FitMessage[], startedAt: Date, endSeconds: number): TimerSpan[] {
+  const t0 = startedAt.getTime();
+  const spans: TimerSpan[] = [];
+  let running: number | null = null;
+  const timed = events
+    .filter((e) => e.event === "timer" && e.timestamp instanceof Date)
+    .map((e) => ({ type: String(e.eventType), at: ((e.timestamp as Date).getTime() - t0) / 1000 }))
+    .sort((a, b) => a.at - b.at);
+  for (const e of timed) {
+    if (e.type === "start") {
+      if (running == null) running = e.at;
+    } else if (e.type.startsWith("stop")) {
+      if (running != null) spans.push([running, e.at]);
+      running = null;
+    }
+  }
+  if (running != null && endSeconds > running) spans.push([running, endSeconds]);
+  // A file with no timer events at all: the whole recording ran.
+  return timed.length ? spans : [[0, endSeconds]];
+}
+
+/**
+ * What cutting a ride needs from its raw file (docs/archive/ride-cuts-spec.md): every record at full
+ * resolution (the stream's channels plus temperature) and the timer-running spans. Read by the
+ * repo when a ride's cuts change, and by reprocess.
+ */
+export function decodeFitCutInputs(bytes: Buffer): { samples: Record<string, (number | null)[]>; timerSpans: TimerSpan[] } {
+  const { messages, session, startedAt } = readSingleSession(bytes);
+  const records = messages.recordMesgs ?? [];
+  const samples = samplesFromRecords(records, startedAt);
+  const t0 = startedAt.getTime();
+  const temps = records
+    .filter((r) => r.timestamp instanceof Date && (r.timestamp as Date).getTime() >= t0)
+    .sort((a, b) => (a.timestamp as Date).getTime() - (b.timestamp as Date).getTime())
+    .map((r) => num(r.temperature));
+  if (temps.some((v) => v != null) && temps.length === samples.t.length) samples.temperature = temps;
+  const end = session.timestamp instanceof Date ? (session.timestamp.getTime() - t0) / 1000 : (num(session.totalElapsedTime) ?? 0);
+  return { samples, timerSpans: timerSpansFromEvents(messages.eventMesgs ?? [], startedAt, end) };
+}
+
 /**
  * Decode FIT bytes and normalize to the `fitRideSchema` shape. Throws `FitDecodeError` on
  * non-FIT input, integrity failure, no session, or a multi-session (multisport) file —

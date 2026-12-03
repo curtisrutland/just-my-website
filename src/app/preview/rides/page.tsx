@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/shell/AppShell";
 import { mdShort, weekLine, weekStartOf } from "@/components/rides/format";
-import { mockDetail, mockRides } from "@/components/rides/mock";
+import { mockCutDetail, mockDetail, mockRides } from "@/components/rides/mock";
 import { RideCard } from "@/components/rides/RideCard";
 import { RideDetail } from "@/components/rides/RideDetail";
 
@@ -50,6 +50,12 @@ export default function PreviewRides() {
         DETAIL PREVIEW — THE REAL FIRST RIDE
       </div>
       <RideDetail ride={mockDetail} localStart="7:46 PM" />
+
+      <div style={{ margin: "40px 0 18px", borderTop: "2px solid var(--color-border)", paddingTop: 24, fontFamily: mono, fontSize: 10, letterSpacing: "0.14em", color: "var(--color-text-muted)" }}>
+        DETAIL PREVIEW — THE SAME RIDE WITH A DRIVE CUT
+      </div>
+      <RideCard r={mockCutDetail} localStart="7:46 PM" />
+      <RideDetail ride={mockCutDetail} localStart="7:46 PM" />
     </AppShell>
   );
 }

@@ -91,18 +91,24 @@ to edit around it.
 
 ### Rides that recorded a drive
 
-A ride with a top speed over about 30 mph (`maxSpeedMps` above ~13.4) probably kept recording in
-the car. **Ask Curtis** before using it in any total. If he says it wasn't all riding, leave it
-out of totals — the log still lists it, and the weekly rollup, the web stats and the bike's
-mileage all skip it from then on:
+Sometimes the watch keeps recording in the car. **A ride's numbers already leave out its cuts**:
+when `cuts` is non-empty, `distanceMeters`, `movingSeconds`, `maxSpeedMps` and the rest are the
+riding only, and `recorded` holds what the device said. Use the main fields; never "correct" them.
+
+`get_ride` shows `suggestedCuts`: drives the detector found that aren't cut yet (25 mph+ for 30 s,
+grouped across stops). **Ask Curtis about each one before cutting.** On his word:
 
 ```python
-r.update_ride(ride_id, excludeFromStats=True)    # left out of every total
-r.update_ride(ride_id, excludeFromStats=False)   # count it again
+r.update_ride(ride_id, cuts=[{"startSeconds": 3560, "endSeconds": 3921, "reason": "drive"}])
+r.update_ride(ride_id, cuts=[])        # "not a drive": reviewed, nothing to cut (hides the suggestion)
+r.update_ride(ride_id, cuts=None)      # back to unreviewed
 ```
 
-A ride with `excludeFromStats: true` is already settled: don't ask about it again, and leave it
-out of any total you add up yourself.
+`cuts` replaces the whole set, so to add one, send the existing cuts plus the new one. A ride
+with no suggestion but a top speed over ~30 mph (`maxSpeedMps` above ~13.4) is still worth asking
+about. `excludeFromStats=True` is only for a recording with **no** riding in it at all (the whole
+thing was a drive); a ride with `excludeFromStats: true` is already settled, so leave it out of
+any total you add up yourself and don't ask again.
 
 ## What this skill does NOT do
 

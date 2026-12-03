@@ -11,12 +11,27 @@ const MPS_TO_MPH = 2.2369363;
 /** What Curtis said about one questionable ride. Recorded in the piece's data.ts, with the reason. */
 export type RideDecision = { action: "exclude" | "include"; why: string };
 
-type RideLike = { id: string; localDate: string; sportProfileName: string | null; maxSpeedMps: number | null };
+/**
+ * A ride as the API returns it. Two of its fields settle the question before any rule runs:
+ * `excludeFromStats` (the rider already left it out of totals) and `cuts` (a drive already cut:
+ * the API's numbers, top speed included, are then the riding only, so the speed rule passes it).
+ */
+type RideLike = {
+  id: string;
+  localDate: string;
+  sportProfileName: string | null;
+  maxSpeedMps: number | null;
+  excludeFromStats?: boolean;
+  cuts?: unknown[] | null;
+};
 
-/** The rides whose top speed is over the limit. */
+/** The rides whose top speed is over the limit, except those the rider already left out of totals. */
 export function questionableRides<R extends RideLike>(rides: R[], maxMph: number = MAX_PLAUSIBLE_MPH): R[] {
-  return rides.filter((ride) => (ride.maxSpeedMps ?? 0) * MPS_TO_MPH > maxMph);
+  return rides.filter((ride) => !ride.excludeFromStats && (ride.maxSpeedMps ?? 0) * MPS_TO_MPH > maxMph);
 }
+
+/** Why a ride left out of totals on the ride page is left out of a piece too. */
+export const EXCLUDED_ON_RIDE = "left out of totals on the ride page";
 
 /**
  * Apply Curtis's decisions to the questionable rides. A questionable ride with no decision stops
@@ -38,7 +53,10 @@ export function settleQuestionableRides<R extends RideLike>(
       `${unasked.length} ride${unasked.length === 1 ? " has" : "s have"} a top speed over ${maxMph} mph. Ask Curtis about each, then record his answer in this piece's data.ts:\n${lines.join("\n")}`
     );
   }
-  const excluded = flagged.filter((ride) => decisions[ride.id].action === "exclude").map((ride) => ({ ride, why: decisions[ride.id].why }));
+  const excluded = [
+    ...rides.filter((ride) => ride.excludeFromStats).map((ride) => ({ ride, why: EXCLUDED_ON_RIDE })),
+    ...flagged.filter((ride) => decisions[ride.id].action === "exclude").map((ride) => ({ ride, why: decisions[ride.id].why })),
+  ];
   const out = new Set(excluded.map((e) => e.ride.id));
   return { rides: rides.filter((ride) => !out.has(ride.id)), excluded };
 }

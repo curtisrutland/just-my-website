@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, gte, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import { ride, rideStream, type Ride } from "@/lib/db/schema";
+import { suggestCuts, VEHICLE_MPS, type Cut, type CutFacts, type DeviceFacts } from "./cuts";
 import type { FitRide } from "./schema";
-import type { RideDetail, RideStreamView, RideView, TimeInHrZone, WeeklyStats } from "./types";
+import type { RecordedFacts, RideDetail, RideStreamView, RideView, TimeInHrZone, WeeklyStats } from "./types";
 
 /**
  * Rides repo — the ONLY place `ride` / `ride_stream` are touched (CONVENTIONS §1). Reads
@@ -19,36 +21,69 @@ const live = () => isNull(ride.deletedAt);
 
 // --- View mapping ---
 
-/** The one view schema every read surface shares (field-parity rule). Storage-only columns
- *  (fileHash, blobKey, deviceSerial, rawSession) stay out of the contract. */
-export function rideToView(row: Ride): RideView {
+/** The device's own values for the facts a cut adjusts (the row's columns, untouched by cuts). */
+export function deviceFactsOf(row: Ride): DeviceFacts {
   return {
-    id: row.id,
-    name: row.name,
-    note: row.note,
-    excludeFromStats: row.excludeFromStats,
-    sport: row.sport,
-    subSport: row.subSport,
-    sportProfileName: row.sportProfileName,
-    startedAt: row.startedAt.toISOString(),
-    localDate: row.localDate,
     elapsedSeconds: row.elapsedSeconds,
     movingSeconds: row.movingSeconds,
     distanceMeters: row.distanceMeters,
     totalAscentMeters: row.totalAscentMeters,
     totalDescentMeters: row.totalDescentMeters,
-    avgPowerWatts: row.avgPowerWatts,
-    maxPowerWatts: row.maxPowerWatts,
-    normalizedPowerWatts: row.normalizedPowerWatts,
+    avgSpeedMps: row.avgSpeedMps,
+    maxSpeedMps: row.maxSpeedMps,
     avgHeartRate: row.avgHeartRate,
     maxHeartRate: row.maxHeartRate,
     avgCadence: row.avgCadence,
     maxCadence: row.maxCadence,
-    avgSpeedMps: row.avgSpeedMps,
-    maxSpeedMps: row.maxSpeedMps,
-    calories: row.calories,
+    avgPowerWatts: row.avgPowerWatts,
+    maxPowerWatts: row.maxPowerWatts,
+    normalizedPowerWatts: row.normalizedPowerWatts,
     avgTemperatureC: row.avgTemperatureC,
-    timeInHrZone: (row.timeInHrZone as TimeInHrZone | null) ?? null,
+    timeInHrZone: (row.timeInHrZone as Record<string, unknown> | null) ?? null,
+  };
+}
+
+/**
+ * The one view schema every read surface shares (field-parity rule). Storage-only columns
+ * (fileHash, blobKey, deviceSerial, rawSession, cut_facts) stay out of the contract. A ride with
+ * cuts reads as what was RIDDEN: the fact fields come from `cut_facts`, and `recorded` keeps the
+ * device's values (docs/archive/ride-cuts-spec.md).
+ */
+export function rideToView(row: Ride): RideView {
+  const device = deviceFactsOf(row);
+  const cut = (row.cutFacts as CutFacts | null) ?? null;
+  const { removed, ...adjusted } = cut ?? { removed: null };
+  const facts: DeviceFacts = cut ? { ...device, ...(adjusted as DeviceFacts) } : device;
+  return {
+    id: row.id,
+    name: row.name,
+    note: row.note,
+    excludeFromStats: row.excludeFromStats,
+    cuts: (row.cuts as Cut[] | null) ?? null,
+    recorded: cut ? { ...device, timeInHrZone: device.timeInHrZone as TimeInHrZone | null } satisfies RecordedFacts : null,
+    cutSummary: removed,
+    sport: row.sport,
+    subSport: row.subSport,
+    sportProfileName: row.sportProfileName,
+    startedAt: row.startedAt.toISOString(),
+    localDate: row.localDate,
+    elapsedSeconds: facts.elapsedSeconds,
+    movingSeconds: facts.movingSeconds,
+    distanceMeters: facts.distanceMeters,
+    totalAscentMeters: facts.totalAscentMeters,
+    totalDescentMeters: facts.totalDescentMeters,
+    avgPowerWatts: facts.avgPowerWatts,
+    maxPowerWatts: facts.maxPowerWatts,
+    normalizedPowerWatts: facts.normalizedPowerWatts,
+    avgHeartRate: facts.avgHeartRate,
+    maxHeartRate: facts.maxHeartRate,
+    avgCadence: facts.avgCadence,
+    maxCadence: facts.maxCadence,
+    avgSpeedMps: facts.avgSpeedMps,
+    maxSpeedMps: facts.maxSpeedMps,
+    calories: row.calories,
+    avgTemperatureC: facts.avgTemperatureC,
+    timeInHrZone: (facts.timeInHrZone as TimeInHrZone | null) ?? null,
     deviceManufacturer: row.deviceManufacturer,
     deviceProduct: row.deviceProduct,
     createdAt: row.createdAt.toISOString(),
@@ -157,12 +192,18 @@ async function getRideRow(id: string): Promise<Ride | null> {
   return rows[0] ?? null;
 }
 
-/** The detail read. The stream rides along only when asked for (it's the heavy part). */
+/**
+ * The detail read. The stream rides along only when asked for (it's the heavy part).
+ * `suggestedCuts` (the drive detector) needs the stream too, so it's read whenever a suggestion is
+ * possible: the ride was never reviewed (`cuts` null) and the DEVICE's top speed reaches vehicle
+ * speed (no 10 s bucket can be faster than the device's maximum, so slower rides skip the read).
+ */
 export async function getRide(id: string, { includeStream = false } = {}): Promise<RideDetail | null> {
   const row = await getRideRow(id);
   if (!row) return null;
+  const mightSuggest = row.cuts == null && (row.maxSpeedMps ?? 0) >= VEHICLE_MPS;
   let stream: RideStreamView | null = null;
-  if (includeStream) {
+  if (includeStream || mightSuggest) {
     const streams = await db.select().from(rideStream).where(eq(rideStream.rideId, id)).limit(1);
     if (streams[0]) {
       stream = {
@@ -171,8 +212,16 @@ export async function getRide(id: string, { includeStream = false } = {}): Promi
       };
     }
   }
-  return { ...rideToView(row), stream };
+  const suggestedCuts = mightSuggest ? suggestCuts(stream, null) : [];
+  return { ...rideToView(row), stream: includeStream ? stream : null, suggestedCuts };
 }
+
+/**
+ * A fact as counted in totals: the cut-adjusted value when the ride has cuts, else the device's.
+ * (A cut ride's adjusted power can legitimately be null, so the key's PRESENCE decides, not its value.)
+ */
+const counted = (key: keyof DeviceFacts, column: AnyPgColumn) =>
+  sql`(case when ${ride.cutFacts} ? ${key} then (${ride.cutFacts}->>${key})::float8 else ${column} end)`;
 
 /**
  * The weekly rollup, newest week first, at most `weeks` buckets. Weeks with no matching rides
@@ -187,10 +236,10 @@ export async function weeklyStats({ weeks, sport }: { weeks: number; sport?: str
     .select({
       weekStart,
       rides: count(),
-      distanceMeters: sql<number>`coalesce(sum(${ride.distanceMeters}), 0)::float8`,
-      movingSeconds: sql<number>`coalesce(sum(${ride.movingSeconds}), 0)::float8`,
-      totalAscentMeters: sql<number>`coalesce(sum(${ride.totalAscentMeters}), 0)::float8`,
-      avgPowerWatts: sql<number | null>`avg(${ride.avgPowerWatts})::float8`,
+      distanceMeters: sql<number>`coalesce(sum(${counted("distanceMeters", ride.distanceMeters)}), 0)::float8`,
+      movingSeconds: sql<number>`coalesce(sum(${counted("movingSeconds", ride.movingSeconds)}), 0)::float8`,
+      totalAscentMeters: sql<number>`coalesce(sum(${counted("totalAscentMeters", ride.totalAscentMeters)}), 0)::float8`,
+      avgPowerWatts: sql<number | null>`avg(${counted("avgPowerWatts", ride.avgPowerWatts)})::float8`,
     })
     .from(ride)
     .where(and(...conds))
@@ -219,6 +268,19 @@ export async function patchRide(
   const rows = await db
     .update(ride)
     .set(patch)
+    .where(and(live(), eq(ride.id, id)))
+    .returning();
+  return rows[0] ? rideToView(rows[0]) : null;
+}
+
+/**
+ * Store a ride's cuts and the facts derived from them (computed by the caller from the raw file;
+ * `cutFacts` null when nothing is cut). Only `ingest.updateRide` and reprocess call this.
+ */
+export async function setRideCuts(id: string, cuts: Cut[] | null, cutFacts: CutFacts | null): Promise<RideView | null> {
+  const rows = await db
+    .update(ride)
+    .set({ cuts, cutFacts })
     .where(and(live(), eq(ride.id, id)))
     .returning();
   return rows[0] ? rideToView(rows[0]) : null;

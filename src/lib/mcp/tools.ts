@@ -285,10 +285,11 @@ export function registerTools(server: McpServer): void {
       "per second), `totalAscentMeters`, watts, bpm, `calories` in kcal, `avgTemperatureC`. `localDate` is the " +
       "ride's own calendar date. `name` is often null; `sportProfileName` then says what it was, and `note` is the " +
       "rider's own remark. " +
-      "These are the device's numbers, unedited, so a ride can include a recorded drive. `excludeFromStats: true` " +
-      "means the rider has already left that ride out of totals: list it if asked, but never add it to a total. " +
-      "For any other ride, treat a `maxSpeedMps` above about 13 (30 mph) as suspect, read the `note`, and ask " +
-      "before using that ride's speed or distance in a total or a summary. " +
+      "A ride's numbers leave out its `cuts` (time ranges the rider marked as not riding, e.g. the drive home): " +
+      "when `cuts` is non-empty, every number is the riding only and `recorded` holds what the device said. " +
+      "`excludeFromStats: true` means the rider left the whole ride out of totals: list it if asked, but never add " +
+      "it to a total. A ride with neither can still include a recorded drive: treat a `maxSpeedMps` above about 13 " +
+      "(30 mph) as suspect, read the `note`, and ask before using that ride's speed or distance in a total. " +
       "`timeInHrZone` is the watch's heart-rate zone message as recorded. Inside it, `timeInHrZone` is 7 durations " +
       "in seconds and `hrZoneHighBoundary` is the 6 upper limits in bpm: the first duration is time up to the first " +
       "limit, each next one is time between two neighbouring limits, and the last is time above the highest limit. " +
@@ -309,7 +310,11 @@ export function registerTools(server: McpServer): void {
     scope: "rides:read",
     title: "One ride in full",
     description:
-      "One ride, with the same fields and units as `rides_list`. With `stream: true` it also carries `stream`: the " +
+      "One ride, with the same fields and units as `rides_list`, plus `suggestedCuts`: drives a detector found in " +
+      "the recording that aren't cut yet (25 mph or faster for 30 s, grouped across stops), each `{startSeconds, " +
+      "endSeconds, reason}`. A suggestion is not applied: the numbers still include it until the rider cuts it, so " +
+      "mention it and ask rather than subtracting it yourself. Always empty once the rider has reviewed the ride. " +
+      "With `stream: true` it also carries `stream`: the " +
       "recorded samples averaged into buckets of `resolutionSeconds`, as parallel arrays under `data`. `t` is " +
       "seconds from the start; the other arrays line up with it, a null means no reading in that bucket, and a " +
       "channel the device never recorded is absent. A stream is large (a four-hour ride is about 130,000 " +
@@ -328,9 +333,9 @@ export function registerTools(server: McpServer): void {
     description:
       "Riding totalled by ISO week, newest first: `weekStart` (the Monday), `rides`, `distanceMeters`, " +
       "`movingSeconds`, `totalAscentMeters`, and `avgPowerWatts` (the mean over that week's rides that recorded " +
-      "power, else null). Weeks with no rides are left out, and rides marked `excludeFromStats` never count. A week " +
-      "can still include an unmarked recorded drive: check `rides_list` for a `maxSpeedMps` above about 13 before " +
-      "quoting a distance.",
+      "power, else null). Weeks with no rides are left out, rides marked `excludeFromStats` never count, and a ride " +
+      "with cuts counts its riding only. A week can still include an unmarked recorded drive: check `rides_list` for " +
+      "a `maxSpeedMps` above about 13 before quoting a distance.",
     input: {
       weeks: z.number().int().min(1).max(104).optional().describe("How many weeks back. Default 8."),
       sport: z.string().min(1).optional().describe('One sport, verbatim, or "all". Default "cycling".'),
@@ -489,8 +494,8 @@ export function registerTools(server: McpServer): void {
       "totals from the rides tagged to it: `rides`, `movingSeconds`, `distanceMeters` (metres) and `lastRiddenOn`. " +
       "With `from` and `to`, the totals cover only rides in that window. Retired bikes are left out unless " +
       "`includeRetired` is true. With `id`, returns that one bike; otherwise `items`. The totals come from the " +
-      "ride log's own numbers and leave out rides marked `excludeFromStats` (`lastRiddenOn` still counts them); an " +
-      "unmarked recorded drive tagged to a bike still counts towards it.",
+      "ride log's own numbers (a ride's riding only, when it has cuts) and leave out rides marked `excludeFromStats` " +
+      "(`lastRiddenOn` still counts them); an unmarked recorded drive tagged to a bike still counts towards it.",
     input: {
       id: id.optional().describe("Return just this bike."),
       from: date.optional().describe("Count only rides on or after this date."),

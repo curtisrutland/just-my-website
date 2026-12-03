@@ -41,3 +41,17 @@ describe("settleQuestionableRides", () => {
     expect(result.rides.map((r) => r.id)).toEqual(["a"]);
   });
 });
+
+describe("rides the rider already settled on the ride page", () => {
+  it("a ride left out of totals is excluded without a decision, with the reason", () => {
+    const flagged = { ...ride("f", 45.4), excludeFromStats: true };
+    expect(questionableRides([flagged])).toEqual([]);
+    const result = settleQuestionableRides([ride("a", 18.2), flagged], {});
+    expect(result.rides.map((r) => r.id)).toEqual(["a"]);
+    expect(result.excluded).toEqual([{ ride: flagged, why: "left out of totals on the ride page" }]);
+  });
+  it("a cut ride passes on its own: the API's top speed is already the riding's", () => {
+    const cut = { ...ride("g", 15.9), cuts: [{ startSeconds: 3560, endSeconds: 3921, reason: "drive" }] };
+    expect(settleQuestionableRides([cut], {}).rides.map((r) => r.id)).toEqual(["g"]);
+  });
+});

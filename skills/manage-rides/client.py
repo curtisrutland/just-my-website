@@ -64,7 +64,23 @@ class RidesError(RuntimeError):
 
 # PATCH accepts exactly the human layer. Anything else raises HERE, loudly, before the wire —
 # the API would 400 it anyway (.strict()); measured data is corrected by reprocess, not by edit.
-_PATCH_FIELDS = {"name": "name", "note": "note", "excludeFromStats": "excludeFromStats"}
+_PATCH_FIELDS = {"name": "name", "note": "note", "excludeFromStats": "excludeFromStats", "cuts": "cuts"}
+_CUT_REASONS = {"drive", "walk", "other"}
+
+
+def _check_cuts(cuts: Any) -> None:
+    """Loud, before the wire: cuts is None or a list of {startSeconds, endSeconds, reason}."""
+    if cuts is None:
+        return
+    if not isinstance(cuts, list):
+        raise RidesError("cuts must be a list of {startSeconds, endSeconds, reason} (or None)")
+    for c in cuts:
+        if not isinstance(c, dict) or set(c) != {"startSeconds", "endSeconds", "reason"}:
+            raise RidesError(f"each cut is exactly {{startSeconds, endSeconds, reason}}: got {c!r}")
+        if c["reason"] not in _CUT_REASONS:
+            raise RidesError(f"cut reason must be one of {sorted(_CUT_REASONS)}: got {c['reason']!r}")
+        if not c["endSeconds"] - c["startSeconds"] >= 10:
+            raise RidesError(f"a cut is at least 10 s: got {c!r}")
 
 
 class RidesClient:
@@ -125,28 +141,35 @@ class RidesClient:
     def weekly(self, *, weeks: int = 8, sport: str = "cycling") -> dict:
         """The weekly rollup, newest week first: {"weeks": [{weekStart, rides, distanceMeters,
         movingSeconds, totalAscentMeters, avgPowerWatts}]}. Weeks with no rides are omitted, and
-        rides marked excludeFromStats never count. `sport="all"` covers every activity."""
+        rides marked excludeFromStats never count; a ride with cuts counts its riding only.
+        `sport="all"` covers every activity."""
         return self._request("GET", "/weekly", params={"weeks": weeks, "sport": sport})
 
     # -- the human layer (the ONLY write) ---------------------------------------
 
     def update_ride(self, ride_id: str, **fields: Any) -> dict:
         """Write the human layer: `name` ("Big climb loop"), `note` ("legs felt dead, ran out of
-        water"), and `excludeFromStats` (True leaves the ride out of every total — weekly
-        rollup, stats, bike mileage — while the log still lists it; for a ride that recorded the
-        drive home. Set it only after Curtis says so). Pass None to clear name or note. ANY other
-        field raises — measured data is immutable; a wrong number means the file gets
-        reprocessed, not edited. Returns the updated ride for inline verification."""
+        water"), `cuts` (time ranges that weren't riding, e.g. the drive home: a list of
+        {startSeconds, endSeconds, reason} with reason "drive" | "walk" | "other"; it REPLACES
+        the ride's set; [] = "reviewed, nothing to cut"; None = back to unreviewed), and
+        `excludeFromStats` (True leaves the whole ride out of every total; only for a recording
+        with no riding in it at all). Set cuts or the flag only after Curtis says so. Pass None
+        to clear name or note. ANY other field raises — measured data is immutable; a wrong number
+        means the file gets reprocessed, not edited. Returns the updated ride for inline
+        verification: with cuts, its numbers are the riding only and `recorded` holds the
+        device's."""
         unknown = set(fields) - set(_PATCH_FIELDS)
         if unknown:
             raise RidesError(
-                f"unknown field(s) {sorted(unknown)}: only 'name', 'note' and 'excludeFromStats' are "
+                f"unknown field(s) {sorted(unknown)}: only 'name', 'note', 'cuts' and 'excludeFromStats' are "
                 "writable — measured data is corrected by reprocessing the file, never by editing"
             )
         if "excludeFromStats" in fields and not isinstance(fields["excludeFromStats"], bool):
             raise RidesError("excludeFromStats must be True or False")
+        if "cuts" in fields:
+            _check_cuts(fields["cuts"])
         if not fields:
-            raise RidesError("update_ride needs name, note and/or excludeFromStats")
+            raise RidesError("update_ride needs name, note, cuts and/or excludeFromStats")
         body = {_PATCH_FIELDS[k]: v for k, v in fields.items()}
         return self._request("PATCH", f"/{ride_id}", body=body)
 

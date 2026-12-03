@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import type { Cut } from "@/lib/rides/cuts";
 import { PLAUSIBLE_MAX_SPEED_MPS } from "@/lib/rides/stats";
 import type { RideDetail as RideDetailData } from "@/lib/rides/types";
 import { ft, hms, mdLong, mi, mph, rideTag, rideTitle, watts } from "./format";
@@ -9,6 +10,7 @@ import { positionAt, type PlaybackSpeed } from "./playback";
 import { PlaybackBar } from "./PlaybackBar";
 import { RideCharts } from "./RideCharts";
 import { RideMap } from "./RideMap";
+import { CutPanel, type Shade } from "./CutPanel";
 import { ZoneBar } from "./ZoneBar";
 
 const mono = "var(--font-mono)";
@@ -27,6 +29,7 @@ export function RideDetail({
   saveNote,
   deleteRide,
   setExcluded,
+  setCuts,
   bikeSlot,
 }: {
   ride: RideDetailData;
@@ -40,6 +43,8 @@ export function RideDetail({
   deleteRide?: () => Promise<void>;
   /** Leave the ride out of every total (or count it again). Absent in /preview. */
   setExcluded?: (excludeFromStats: boolean) => Promise<void>;
+  /** Replace the ride's cuts (null = back to unreviewed). Absent in /preview. */
+  setCuts?: (cuts: Cut[] | null) => Promise<{ error?: string }>;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -52,6 +57,7 @@ export function RideDetail({
   const [noteSaved, setNoteSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [excluded, setExcludedLocal] = useState(ride.excludeFromStats);
+  const [pickRange, setPickRange] = useState<{ from: number; to: number } | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedNote = useRef(ride.note ?? "");
 
@@ -63,6 +69,14 @@ export function RideDetail({
   const streamT = stream?.data.t ?? [];
   const duration = streamT.length ? streamT[streamT.length - 1] : 0;
   const canPlay = streamT.length > 1 && duration > 0;
+  // The recording's length: the stream's last bucket, else the device's elapsed time.
+  const recordingSeconds = duration > 0 ? duration + (stream?.resolutionSeconds ?? 0) : (ride.recorded?.elapsedSeconds ?? ride.elapsedSeconds);
+  const cutRanges = (ride.cuts ?? []).map((c) => ({ from: c.startSeconds, to: c.endSeconds }));
+  const shades: Shade[] = [
+    ...cutRanges.map((r) => ({ ...r, kind: "cut" as const })),
+    ...ride.suggestedCuts.map((c) => ({ from: c.startSeconds, to: c.endSeconds, kind: "suggested" as const })),
+    ...(pickRange ? [{ ...pickRange, kind: "pending" as const }] : []),
+  ];
   const [hoverT, setHoverT] = useState<number | null>(null);
   const [playheadT, setPlayheadT] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -248,9 +262,18 @@ export function RideDetail({
         ))}
       </section>
 
+      {ride.cutSummary && ride.recorded && (
+        <div style={{ fontFamily: mono, fontSize: 10.5, color: "var(--color-text-muted)", marginTop: 8, lineHeight: 1.6 }}>
+          {(ride.cuts ?? []).length === 1 ? `cut (${ride.cuts![0].reason})` : `${(ride.cuts ?? []).length} cuts`}:{" "}
+          {mi(ride.cutSummary.distanceMeters)} mi · {hms(ride.cutSummary.movingSeconds)} · device recorded{" "}
+          {ride.recorded.distanceMeters != null ? `${mi(ride.recorded.distanceMeters)} mi` : ""}
+          {ride.recorded.maxSpeedMps != null ? `, top ${mph(ride.recorded.maxSpeedMps)} mph` : ""} · calories cover the whole recording
+        </div>
+      )}
+
       {ride.timeInHrZone && <ZoneBar zoneData={ride.timeInHrZone} />}
 
-      {stream && <RideCharts stream={stream} displayT={displayT} onHover={setHoverT} />}
+      {stream && <RideCharts stream={stream} displayT={displayT} onHover={setHoverT} shades={shades} />}
 
       {canPlay && (
         <PlaybackBar
@@ -268,6 +291,16 @@ export function RideDetail({
         />
       )}
 
+      <CutPanel
+        stream={stream}
+        duration={recordingSeconds}
+        cuts={ride.cuts}
+        suggested={ride.suggestedCuts}
+        playheadT={playheadT}
+        setCuts={setCuts}
+        onPending={setPickRange}
+      />
+
       {hasGps && stream && (
         <section style={{ marginTop: 26 }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", paddingBottom: 10 }}>
@@ -276,7 +309,7 @@ export function RideDetail({
               {ride.distanceMeters != null ? `gps · ${mi(ride.distanceMeters)} mi` : "gps"}
             </span>
           </div>
-          <RideMap stream={stream} playhead={playheadPos} />
+          <RideMap stream={stream} playhead={playheadPos} cuts={cutRanges} />
         </section>
       )}
 
@@ -317,9 +350,11 @@ export function RideDetail({
         <span style={{ fontFamily: mono, fontSize: 10.5, color: "var(--color-text-muted)" }}>
           {excluded
             ? "listed in the log; weekly totals, stats and bike mileage skip it"
-            : looksLikeDrive
-              ? `top speed ${mph(ride.maxSpeedMps!)} mph — a recorded drive?`
-              : "for a ride that recorded something that wasn't riding"}
+            : ride.suggestedCuts.length
+              ? "to drop just the drive and keep the riding, cut it below"
+              : looksLikeDrive
+                ? `top speed ${mph(ride.maxSpeedMps!)} mph — a recorded drive?`
+                : "for a recording with no riding in it at all"}
         </span>
       </section>
     </div>

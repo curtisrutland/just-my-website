@@ -13,6 +13,9 @@ const ZB = [90, 107, 125, 143, 161, 179];
 const base = {
   note: null as string | null,
   excludeFromStats: false,
+  cuts: null,
+  recorded: null,
+  cutSummary: null,
   avgPowerWatts: null as number | null,
   maxPowerWatts: null as number | null,
   normalizedPowerWatts: null as number | null,
@@ -159,4 +162,38 @@ function mtbStream() {
   return { resolutionSeconds: T, data: { t, lat, lon, altitude, speed, heartRate, distance } };
 }
 
-export const mockDetail: RideDetail = { ...mockRides[0], stream: mtbStream() };
+export const mockDetail: RideDetail = { ...mockRides[0], stream: mtbStream(), suggestedCuts: [] };
+
+/**
+ * The same ride as if its last ~7 minutes had been a recorded drive, cut (docs/archive/ride-cuts-spec.md):
+ * the fact fields read as what was ridden, `recorded` keeps the device's, `cutSummary` says what
+ * went. Numbers are illustrative, shaped like the real 11/7 cut.
+ */
+export const mockCutDetail: RideDetail = {
+  ...mockDetail,
+  id: "m1-cut",
+  cuts: [{ startSeconds: 2200, endSeconds: 2630, reason: "drive" }],
+  recorded: {
+    elapsedSeconds: mockDetail.elapsedSeconds,
+    movingSeconds: mockDetail.movingSeconds,
+    distanceMeters: mockDetail.distanceMeters,
+    totalAscentMeters: mockDetail.totalAscentMeters,
+    totalDescentMeters: mockDetail.totalDescentMeters,
+    avgSpeedMps: mockDetail.avgSpeedMps,
+    maxSpeedMps: 20.3,
+    avgHeartRate: mockDetail.avgHeartRate,
+    maxHeartRate: mockDetail.maxHeartRate,
+    avgCadence: null,
+    maxCadence: null,
+    avgPowerWatts: null,
+    maxPowerWatts: null,
+    normalizedPowerWatts: null,
+    avgTemperatureC: null,
+    timeInHrZone: mockDetail.timeInHrZone,
+  },
+  cutSummary: { distanceMeters: 4100, movingSeconds: 430, elapsedSeconds: 430, totalAscentMeters: 29 },
+  movingSeconds: mockDetail.movingSeconds - 430,
+  elapsedSeconds: mockDetail.elapsedSeconds - 430,
+  distanceMeters: (mockDetail.distanceMeters ?? 0) - 4100,
+  maxSpeedMps: 7.1,
+};

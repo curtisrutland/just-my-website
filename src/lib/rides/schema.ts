@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { calendarDate, isoInstant, paginatedSchema } from "@/lib/http/view-schemas";
+import { CUT_REASONS, MIN_CUT_S } from "./cuts";
 
 /**
  * Rides module — Zod schemas. The SINGLE SOURCE OF TRUTH for validation (CONVENTIONS §1, §5).
@@ -87,6 +88,19 @@ export type FitRide = z.infer<typeof fitRideSchema>;
 // --- The human layer: the ONLY surface write ---
 
 /**
+ * One cut: a time range of the recording that wasn't riding (docs/archive/ride-cuts-spec.md, #150).
+ * Seconds from `startedAt`, the stream's clock. An end past the recording means "to the end".
+ */
+export const cutSchema = z
+  .object({
+    startSeconds: z.number().min(0),
+    endSeconds: z.number().positive(),
+    reason: z.enum(CUT_REASONS),
+  })
+  .strict()
+  .refine((c) => c.endSeconds - c.startSeconds >= MIN_CUT_S, { message: `a cut is at least ${MIN_CUT_S} s` });
+
+/**
  * PATCH body: `name` + `note` (both clearable via null) and `excludeFromStats`, which leaves the
  * ride out of every total while the log still lists it (a recorded drive home, #139). It is a
  * statement about the ride, not a correction of any number. `.strict()` keeps the facts immutable.
@@ -96,6 +110,9 @@ export const ridePatchSchema = z
     name: z.string().trim().min(1).max(200).nullable(),
     note: z.string().trim().max(4000).nullable(),
     excludeFromStats: z.boolean(),
+    // Replaces the whole set. [] = reviewed, nothing to cut (hides suggestions); null = back to
+    // never reviewed. The repo sorts, merges and clamps; cuts covering the whole ride are refused.
+    cuts: z.array(cutSchema).max(10).nullable(),
   })
   .partial()
   .strict();
@@ -128,6 +145,41 @@ export const timeInHrZoneSchema = z.looseObject({
   maxHeartRate: z.number().optional(),
 });
 
+/** A cut as read (normalized: sorted, merged, clamped to the recording). */
+export const cutViewSchema = z.object({
+  startSeconds: z.number(),
+  endSeconds: z.number(),
+  reason: z.enum(CUT_REASONS),
+});
+
+/** The device's own values for the fields a cut changes (SI, like the view). */
+export const recordedSchema = z.object({
+  elapsedSeconds: z.number(),
+  movingSeconds: z.number(),
+  distanceMeters: z.number().nullable(),
+  totalAscentMeters: z.number().nullable(),
+  totalDescentMeters: z.number().nullable(),
+  avgSpeedMps: z.number().nullable(),
+  maxSpeedMps: z.number().nullable(),
+  avgHeartRate: z.number().nullable(),
+  maxHeartRate: z.number().nullable(),
+  avgCadence: z.number().nullable(),
+  maxCadence: z.number().nullable(),
+  avgPowerWatts: z.number().nullable(),
+  maxPowerWatts: z.number().nullable(),
+  normalizedPowerWatts: z.number().nullable(),
+  avgTemperatureC: z.number().nullable(),
+  timeInHrZone: timeInHrZoneSchema.nullable(),
+});
+
+/** What the cuts removed: distance (exact, the device's odometer), timer time, wall-clock time, climbing (estimated). */
+export const cutSummarySchema = z.object({
+  distanceMeters: z.number(),
+  movingSeconds: z.number(),
+  elapsedSeconds: z.number(),
+  totalAscentMeters: z.number(),
+});
+
 /** One ride as read — the one view schema every read surface shares (field-parity rule). */
 export const rideViewSchema = z.object({
   id: z.uuid(),
@@ -136,6 +188,16 @@ export const rideViewSchema = z.object({
   note: z.string().nullable(),
   /** True when the rider left this ride out of totals (weekly rollup, stats, bike mileage). Listed, never summed. */
   excludeFromStats: z.boolean(),
+  /**
+   * Cut time ranges (parts that weren't riding, e.g. the drive home). Null = never reviewed;
+   * [] = reviewed, nothing cut. When cuts exist, every fact field below is the ride WITHOUT them
+   * (what was ridden) and `recorded` holds what the device said.
+   */
+  cuts: z.array(cutViewSchema).nullable(),
+  /** What the device recorded, for the fields the cuts changed. Present only when the ride has cuts. */
+  recorded: recordedSchema.nullable(),
+  /** What the cuts removed. Present only when the ride has cuts. */
+  cutSummary: cutSummarySchema.nullable(),
   sport: z.string(),
   subSport: z.string().nullable(),
   /** Device profile name ("MTB") — the display fallback for unnamed rides. */
@@ -173,8 +235,15 @@ export const rideStreamViewSchema = z.object({
   data: z.object({ t: z.array(z.number()) }).catchall(z.array(z.number().nullable())),
 });
 
-/** Full ride — the detail read. `stream` is included only when the read asks for it (`?streams=1`). */
-export const rideDetailSchema = rideViewSchema.extend({ stream: rideStreamViewSchema.nullable() });
+/**
+ * Full ride — the detail read. `stream` is included only when the read asks for it (`?streams=1`).
+ * `suggestedCuts`: drives the detector found that aren't cut yet; always [] once a ride is reviewed
+ * (`cuts` is an array). A suggestion is never applied on its own: ask the rider first.
+ */
+export const rideDetailSchema = rideViewSchema.extend({
+  stream: rideStreamViewSchema.nullable(),
+  suggestedCuts: z.array(cutViewSchema),
+});
 
 /** `GET /api/rides`: a page of rides. */
 export const rideListSchema = paginatedSchema(rideViewSchema);

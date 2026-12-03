@@ -1,5 +1,8 @@
 import type * as z from "zod";
 import type {
+  cutSummarySchema,
+  cutViewSchema,
+  recordedSchema,
   rideDetailSchema,
   rideStreamViewSchema,
   rideViewSchema,
@@ -30,6 +33,10 @@ export type IngestResult = {
   /** True when the file (or the same activity from the same device) was already ingested. */
   deduped: boolean;
 };
+
+export type CutView = z.infer<typeof cutViewSchema>;
+export type RecordedFacts = z.infer<typeof recordedSchema>;
+export type CutSummaryView = z.infer<typeof cutSummarySchema>;
 
 export type WeeklyBucket = z.infer<typeof weeklyBucketSchema>;
 export type WeeklyStats = z.infer<typeof weeklyStatsSchema>;
