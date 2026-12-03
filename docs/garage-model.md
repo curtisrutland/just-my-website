@@ -71,7 +71,7 @@ One row per tagged ride.
 - `bikeId` (uuid → bike, required).
 - `assignedBy` (text, required): `rule` | `manual` | `backfill`.
 - `reason` (text, nullable): for `rule`, the matched profile (`GRAVEL`). For `backfill`, why (`named in the ride`, `before the Roscoe arrived`). Null for `manual`.
-- **Copied facts** (snapshotted at write time, `§9`): `localDate` (date), `startedAt` (timestamptz), `sportProfileName` (text, nullable), `movingSeconds` (real, ≥ 0), `distanceMeters` (real, nullable, ≥ 0).
+- **Copied facts** (snapshotted at write time, `§9`): `localDate` (date), `startedAt` (timestamptz), `sportProfileName` (text, nullable), `movingSeconds` (real, ≥ 0), `distanceMeters` (real, nullable, ≥ 0), `excludeFromStats` (boolean, default false; the ride's flag from rides #139, added 2026-12-03).
 
 **Precedence: a person beats a rule.** `manual` and `backfill` tags are never changed by rules. A `rule` tag is re-pointed when its profile moves to another bike, and untagged when the rule is removed. Moving a ride to another bike by hand turns it into a `manual` tag.
 
@@ -81,15 +81,16 @@ The copied moving time is what later service-hour tracking adds up, so v1's tags
 
 ## Derived: computed in `repo`, never stored
 
-Per bike, from its live tags: **ride count, total moving time, total distance, last ridden** (the latest `localDate`). These are the garage's own numbers from its own copied facts, so they make no live query to rides.
+Per bike, from its live tags: **ride count, total moving time, total distance, last ridden** (the latest `localDate`). Tags whose copied `excludeFromStats` is true (a ride that recorded a drive) stay on the bike and count toward last ridden, but not toward the ride count, time or distance. These are the garage's own numbers from its own copied facts, so they make no live query to rides.
 
 ---
 
 ## Auto-tagging: how rides get tagged without the garage reading rides
 
-The garage can't read rides itself, so whoever holds the ride hands it over. One garage call applies the rules: **`POST /api/garage/rides/attribute`**, with a batch of `{activityId, localDate, startedAt, sportProfileName, movingSeconds, distanceMeters}`. For each ride:
+The garage can't read rides itself, so whoever holds the ride hands it over. One garage call applies the rules: **`POST /api/garage/rides/attribute`**, with a batch of `{activityId, localDate, startedAt, sportProfileName, movingSeconds, distanceMeters, excludeFromStats?}`. For each ride:
 
-- **Already tagged `manual` or `backfill`:** left alone.
+- **Already tagged `manual` or `backfill`:** left on its bike.
+- **Already tagged, any kind:** its copied facts are refreshed from what was handed over. `excludeFromStats` is optional: absent leaves the copy as it is, so older callers (the daemon) never reset it. This is how a ride's exclude flag reaches the garage: the rides web action and `PATCH /api/rides/{id}` hand the ride over after the flag changes, and the "Apply rules" sweep refreshes every tag.
 - **Profile matches a rule:** creates the `rule` tag, or re-points an existing `rule` tag. It's idempotent: re-sending the same ride is a no-op.
 - **No match:** reported back as untagged and not stored.
 

@@ -6,7 +6,9 @@ import type { RideView } from "@/lib/rides/types";
  * through the rides module and hands these to the garage's write path, so neither module reads
  * the other.
  */
-export function rideFacts(r: Pick<RideView, "id" | "localDate" | "startedAt" | "sportProfileName" | "movingSeconds" | "distanceMeters">): RideFacts {
+export function rideFacts(
+  r: Pick<RideView, "id" | "localDate" | "startedAt" | "sportProfileName" | "movingSeconds" | "distanceMeters" | "excludeFromStats">
+): RideFacts {
   return {
     activityId: r.id,
     localDate: r.localDate,
@@ -14,5 +16,6 @@ export function rideFacts(r: Pick<RideView, "id" | "localDate" | "startedAt" | "
     sportProfileName: r.sportProfileName,
     movingSeconds: r.movingSeconds,
     distanceMeters: r.distanceMeters,
+    excludeFromStats: r.excludeFromStats,
   };
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { PLAUSIBLE_MAX_SPEED_MPS } from "@/lib/rides/stats";
 import type { RideDetail as RideDetailData } from "@/lib/rides/types";
 import { ft, hms, mdLong, mi, mph, rideTag, rideTitle, watts } from "./format";
 import { positionAt, type PlaybackSpeed } from "./playback";
@@ -16,7 +17,8 @@ const mono = "var(--font-mono)";
  * The ride detail (Rides.dc.html §RIDE DETAIL): header with click-to-name, the stat band, the
  * zone histogram, the effort charts, the route map, and the note — every section rendering only
  * when its data exists (a trainer ride simply has no map section; a watch ride no power tile).
- * The ONLY writable things on this page are `name` and `note` — everything else is the meter's.
+ * The ONLY writable things on this page are `name`, `note` and the exclude-from-stats flag —
+ * everything else is the meter's.
  */
 export function RideDetail({
   ride,
@@ -24,6 +26,7 @@ export function RideDetail({
   saveName,
   saveNote,
   deleteRide,
+  setExcluded,
   bikeSlot,
 }: {
   ride: RideDetailData;
@@ -35,6 +38,8 @@ export function RideDetail({
   saveName?: (name: string) => Promise<void>;
   saveNote?: (note: string) => Promise<void>;
   deleteRide?: () => Promise<void>;
+  /** Leave the ride out of every total (or count it again). Absent in /preview. */
+  setExcluded?: (excludeFromStats: boolean) => Promise<void>;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -46,6 +51,7 @@ export function RideDetail({
   const [note, setNote] = useState(ride.note ?? "");
   const [noteSaved, setNoteSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [excluded, setExcludedLocal] = useState(ride.excludeFromStats);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedNote = useRef(ride.note ?? "");
 
@@ -110,6 +116,14 @@ export function RideDetail({
     if (savedTimer.current) clearTimeout(savedTimer.current);
     savedTimer.current = setTimeout(() => setNoteSaved(false), 1600);
   };
+
+  const toggleExcluded = () => {
+    const next = !excluded;
+    setExcludedLocal(next);
+    if (setExcluded) startTransition(() => void setExcluded(next));
+  };
+  // A top speed no bike reaches here usually means the drive home was recorded too (#139).
+  const looksLikeDrive = ride.maxSpeedMps != null && ride.maxSpeedMps > PLAUSIBLE_MAX_SPEED_MPS;
 
   const doDelete = () => {
     startTransition(async () => {
@@ -192,6 +206,11 @@ export function RideDetail({
               {rideTag(ride)}
             </span>
             {ride.deviceProduct && <span style={{ fontFamily: mono, fontSize: 10, color: "var(--color-text-muted)" }}>{ride.deviceProduct}</span>}
+            {excluded && (
+              <span style={{ fontFamily: mono, fontSize: 9, letterSpacing: "0.1em", color: "var(--color-warning)", border: "1px solid var(--color-warning)", borderRadius: 3, padding: "2px 6px" }}>
+                NOT IN TOTALS
+              </span>
+            )}
           </div>
           {bikeSlot && <div style={{ marginTop: 10 }}>{bikeSlot}</div>}
         </div>
@@ -275,6 +294,33 @@ export function RideDetail({
           rows={3}
           style={{ width: "100%", resize: "vertical", background: "none", border: "none", color: "var(--color-text)", fontFamily: "var(--font-body)", fontSize: 14, lineHeight: 1.6, padding: 0, caretColor: "var(--color-accent)", outline: "none" }}
         />
+      </section>
+
+      {/* totals — the one statement about the ride that isn't a name or a note (#139) */}
+      <section style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <button
+          onClick={toggleExcluded}
+          aria-pressed={excluded}
+          style={{
+            background: excluded ? "var(--band)" : "none",
+            border: `1px solid ${excluded ? "var(--color-warning)" : "var(--color-border)"}`,
+            borderRadius: "var(--radius)",
+            color: excluded ? "var(--color-warning)" : "var(--color-text-muted)",
+            fontFamily: mono,
+            fontSize: 11,
+            padding: "6px 11px",
+            cursor: "pointer",
+          }}
+        >
+          {excluded ? "left out of totals · count it again" : "leave out of totals"}
+        </button>
+        <span style={{ fontFamily: mono, fontSize: 10.5, color: "var(--color-text-muted)" }}>
+          {excluded
+            ? "listed in the log; weekly totals, stats and bike mileage skip it"
+            : looksLikeDrive
+              ? `top speed ${mph(ride.maxSpeedMps!)} mph — a recorded drive?`
+              : "for a ride that recorded something that wasn't riding"}
+        </span>
       </section>
     </div>
   );

@@ -20,6 +20,12 @@ describe("ridePatchSchema — the human layer, and nothing else", () => {
   it("rejects an empty name (clear via null, not empty string)", () => {
     expect(ridePatchSchema.safeParse({ name: "" }).success).toBe(false);
   });
+
+  it("accepts the exclude-from-stats flag as a boolean only (#139)", () => {
+    expect(ridePatchSchema.parse({ excludeFromStats: true })).toEqual({ excludeFromStats: true });
+    expect(ridePatchSchema.safeParse({ excludeFromStats: "yes" }).success).toBe(false);
+    expect(ridePatchSchema.safeParse({ excludeFromStats: null }).success).toBe(false);
+  });
 });
 
 describe("rideStreamSchema — aligned arrays", () => {

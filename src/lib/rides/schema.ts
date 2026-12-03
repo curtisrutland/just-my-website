@@ -9,10 +9,10 @@ import { calendarDate, isoInstant, paginatedSchema } from "@/lib/http/view-schem
  *     (`fit.ts`). The kernel rule "no write path skips validation" survives the binary input:
  *     the pipeline is decode(bytes) → normalize → fitRideSchema.parse → repo. There is
  *     deliberately NO `rideCreateSchema` — rides are never authored, only ingested.
- *  2. THE HUMAN LAYER — `ridePatchSchema`, the ONLY surface write. `name` + `note`, nothing
- *     else: every measured column is immutable from the surfaces (corrections happen by
- *     reprocessing the file, not by editing watts). `.strict()` is what enforces that — a
- *     well-meaning `{ avgPowerWatts: 250 }` is a 400, not a correction.
+ *  2. THE HUMAN LAYER — `ridePatchSchema`, the ONLY surface write. `name`, `note` and
+ *     `excludeFromStats`, nothing else: every measured column is immutable from the surfaces
+ *     (corrections happen by reprocessing the file, not by editing watts). `.strict()` is what
+ *     enforces that — a well-meaning `{ avgPowerWatts: 250 }` is a 400, not a correction.
  *
  * Units are SI throughout (m, s, m/s, W, bpm, kcal, °C) — FIT's native units, matching
  * CONVENTIONS §6. Display units (mi/ft/mph) are a UI concern. See docs/rides-model.md.
@@ -86,11 +86,16 @@ export type FitRide = z.infer<typeof fitRideSchema>;
 
 // --- The human layer: the ONLY surface write ---
 
-/** PATCH body: `name` + `note`, both clearable via null. `.strict()` keeps the facts immutable. */
+/**
+ * PATCH body: `name` + `note` (both clearable via null) and `excludeFromStats`, which leaves the
+ * ride out of every total while the log still lists it (a recorded drive home, #139). It is a
+ * statement about the ride, not a correction of any number. `.strict()` keeps the facts immutable.
+ */
 export const ridePatchSchema = z
   .object({
     name: z.string().trim().min(1).max(200).nullable(),
     note: z.string().trim().max(4000).nullable(),
+    excludeFromStats: z.boolean(),
   })
   .partial()
   .strict();
@@ -129,6 +134,8 @@ export const rideViewSchema = z.object({
   /** The human layer (the only surface-writable fields). */
   name: z.string().nullable(),
   note: z.string().nullable(),
+  /** True when the rider left this ride out of totals (weekly rollup, stats, bike mileage). Listed, never summed. */
+  excludeFromStats: z.boolean(),
   sport: z.string(),
   subSport: z.string().nullable(),
   /** Device profile name ("MTB") — the display fallback for unnamed rides. */
@@ -172,7 +179,7 @@ export const rideDetailSchema = rideViewSchema.extend({ stream: rideStreamViewSc
 /** `GET /api/rides`: a page of rides. */
 export const rideListSchema = paginatedSchema(rideViewSchema);
 
-/** One ISO week of the rollup (weeks with no matching rides are omitted). */
+/** One ISO week of the rollup (weeks with no matching rides are omitted; rides marked `excludeFromStats` never count). */
 export const weeklyBucketSchema = z.object({
   /** Monday of the ISO week, 'YYYY-MM-DD'. */
   weekStart: calendarDate,

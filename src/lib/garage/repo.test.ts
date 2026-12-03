@@ -137,6 +137,38 @@ describe("totals over a window", () => {
   });
 });
 
+describe("exclude from stats (#139)", () => {
+  it("an excluded ride stays on the bike and in lastRiddenOn but leaves its totals", async () => {
+    const bike = await createBike({ name: `${T}excluded`, brand: "x", model: "y", modelYear: 2026 });
+    const kept = ride(null, { localDate: "1990-05-01", startedAt: "1990-05-01T12:00:00.000Z" });
+    const drive = ride(null, { localDate: "1990-05-02", startedAt: "1990-05-02T12:00:00.000Z", distanceMeters: 70000 });
+    await createRideTag({ ...kept, bikeId: bike.id });
+    await createRideTag({ ...drive, bikeId: bike.id });
+    expect(await getBike(bike.id)).toMatchObject({ rides: 2, distanceMeters: 90000 });
+
+    // The surface hands the ride over again with the flag set: a manual tag keeps its bike, its copy follows.
+    const result = await attribute([{ ...drive, excludeFromStats: true }]);
+    expect(result.unchanged).toEqual([drive.activityId]);
+    const tag = (await tagsForActivities([drive.activityId])).get(drive.activityId);
+    expect(tag).toMatchObject({ bikeId: bike.id, assignedBy: "manual", excludeFromStats: true });
+    expect(await getBike(bike.id)).toMatchObject({ rides: 1, movingSeconds: 3600, distanceMeters: 20000, lastRiddenOn: "1990-05-02" });
+
+    // A caller that doesn't know the flag (absent) leaves the copy alone; false counts it again.
+    await attribute([drive]);
+    expect((await getBike(bike.id))!.rides).toBe(1);
+    await attribute([{ ...drive, excludeFromStats: false }]);
+    expect(await getBike(bike.id)).toMatchObject({ rides: 2, distanceMeters: 90000 });
+  });
+
+  it("a rule tag made from an excluded ride copies the flag", async () => {
+    const bike = await createBike({ name: `${T}excl rule`, brand: "x", model: "y", modelYear: 2026, profiles: [`${P}EXCL`] });
+    const r = ride(`${P}EXCL`, { excludeFromStats: true });
+    const { tagged } = await attribute([r]);
+    expect(tagged[0]).toMatchObject({ bikeId: bike.id, excludeFromStats: true });
+    expect((await getBike(bike.id))!.rides).toBe(0);
+  });
+});
+
 describe("hand tags", () => {
   it("replays the same tag, refuses another bike, and a move makes it manual", async () => {
     const a = await createBike({ name: `${T}hand a`, brand: "x", model: "y", modelYear: 2026 });

@@ -30,6 +30,9 @@ export function RideCard({ r, localStart, bike }: { r: RideView; localStart: str
           {rideStatLine(r)}
         </span>
         <span style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}>
+          {r.excludeFromStats && (
+            <span style={{ fontFamily: mono, fontSize: 9, letterSpacing: "0.1em", color: "var(--color-warning)" }}>NOT IN TOTALS</span>
+          )}
           {bike && <span style={{ fontFamily: mono, fontSize: 10.5, color: "var(--color-text-muted)" }}>{bike}</span>}
           <span style={{ fontFamily: mono, fontSize: 9, letterSpacing: "0.1em", color: "var(--color-text-muted)", border: "1px solid var(--color-border)", borderRadius: 3, padding: "2px 6px" }}>
             {rideTag(r)}

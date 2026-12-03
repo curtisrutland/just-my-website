@@ -89,6 +89,21 @@ loop"). **Everything else is immutable**: `update_ride` raises on any other fiel
 wrong measured number means the file gets reprocessed server-side — flag it to Curtis, don't try
 to edit around it.
 
+### Rides that recorded a drive
+
+A ride with a top speed over about 30 mph (`maxSpeedMps` above ~13.4) probably kept recording in
+the car. **Ask Curtis** before using it in any total. If he says it wasn't all riding, leave it
+out of totals — the log still lists it, and the weekly rollup, the web stats and the bike's
+mileage all skip it from then on:
+
+```python
+r.update_ride(ride_id, excludeFromStats=True)    # left out of every total
+r.update_ride(ride_id, excludeFromStats=False)   # count it again
+```
+
+A ride with `excludeFromStats: true` is already settled: don't ask about it again, and leave it
+out of any total you add up yourself.
+
 ## What this skill does NOT do
 
 - **No uploads.** FIT files arrive via the web page (today) or Curtis's daemon (later). If

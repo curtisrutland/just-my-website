@@ -1,4 +1,6 @@
 import type { NextRequest } from "next/server";
+import { rideFacts } from "@/app/(app)/garage/facts";
+import { attribute } from "@/lib/garage/repo";
 import { requireBearer, requirePrimary, requireScope } from "@/lib/auth/tokens";
 import { notFound, parseJson } from "@/lib/http/errors";
 import { noContent, ok } from "@/lib/http/responses";
@@ -19,9 +21,13 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 }
 
 /**
- * PATCH — the human layer ONLY (`name`, `note`; both clearable). Every measured column is
- * immutable from the surfaces — `.strict()` turns `{ avgPowerWatts: 250 }` into a 400.
- * Corrections to facts happen via POST /api/rides/{id}/reprocess.
+ * PATCH — the human layer ONLY (`name`, `note`, both clearable; `excludeFromStats`). Every
+ * measured column is immutable from the surfaces — `.strict()` turns `{ avgPowerWatts: 250 }`
+ * into a 400. Corrections to facts happen via POST /api/rides/{id}/reprocess.
+ *
+ * When `excludeFromStats` changes, this surface also hands the ride to the garage so its copy of
+ * the flag (and so the bike's totals) follows (CONVENTIONS §9: a surface writes each module
+ * through its own repo). Best-effort: the ride's write stands, and the /garage sweep refreshes it.
  */
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const auth = requireBearer(request);
@@ -29,7 +35,15 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   const parsed = await parseJson(request, ridePatchSchema);
   if (!parsed.ok) return parsed.response;
   const ride = await patchRide((await params).id, parsed.data);
-  return ride ? ok(ride) : notFound("Ride not found");
+  if (!ride) return notFound("Ride not found");
+  if (parsed.data.excludeFromStats !== undefined) {
+    try {
+      await attribute([rideFacts(ride)]);
+    } catch (e) {
+      console.error("garage refresh after exclude-from-stats failed", e);
+    }
+  }
+  return ok(ride);
 }
 
 /**

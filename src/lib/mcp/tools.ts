@@ -285,9 +285,10 @@ export function registerTools(server: McpServer): void {
       "per second), `totalAscentMeters`, watts, bpm, `calories` in kcal, `avgTemperatureC`. `localDate` is the " +
       "ride's own calendar date. `name` is often null; `sportProfileName` then says what it was, and `note` is the " +
       "rider's own remark. " +
-      "These are the device's numbers, unedited, so a ride can include a recorded drive: treat a `maxSpeedMps` " +
-      "above about 13 (30 mph) as suspect, read the `note`, and ask before using that ride's speed or distance in " +
-      "a total or a summary. " +
+      "These are the device's numbers, unedited, so a ride can include a recorded drive. `excludeFromStats: true` " +
+      "means the rider has already left that ride out of totals: list it if asked, but never add it to a total. " +
+      "For any other ride, treat a `maxSpeedMps` above about 13 (30 mph) as suspect, read the `note`, and ask " +
+      "before using that ride's speed or distance in a total or a summary. " +
       "`timeInHrZone` is the watch's heart-rate zone message as recorded. Inside it, `timeInHrZone` is 7 durations " +
       "in seconds and `hrZoneHighBoundary` is the 6 upper limits in bpm: the first duration is time up to the first " +
       "limit, each next one is time between two neighbouring limits, and the last is time above the highest limit. " +
@@ -327,8 +328,9 @@ export function registerTools(server: McpServer): void {
     description:
       "Riding totalled by ISO week, newest first: `weekStart` (the Monday), `rides`, `distanceMeters`, " +
       "`movingSeconds`, `totalAscentMeters`, and `avgPowerWatts` (the mean over that week's rides that recorded " +
-      "power, else null). Weeks with no rides are left out. The totals are the device's numbers, so a week can " +
-      "include a recorded drive: check `rides_list` for a `maxSpeedMps` above about 13 before quoting a distance.",
+      "power, else null). Weeks with no rides are left out, and rides marked `excludeFromStats` never count. A week " +
+      "can still include an unmarked recorded drive: check `rides_list` for a `maxSpeedMps` above about 13 before " +
+      "quoting a distance.",
     input: {
       weeks: z.number().int().min(1).max(104).optional().describe("How many weeks back. Default 8."),
       sport: z.string().min(1).optional().describe('One sport, verbatim, or "all". Default "cycling".'),
@@ -487,7 +489,8 @@ export function registerTools(server: McpServer): void {
       "totals from the rides tagged to it: `rides`, `movingSeconds`, `distanceMeters` (metres) and `lastRiddenOn`. " +
       "With `from` and `to`, the totals cover only rides in that window. Retired bikes are left out unless " +
       "`includeRetired` is true. With `id`, returns that one bike; otherwise `items`. The totals come from the " +
-      "ride log's own numbers, so a recorded drive tagged to a bike counts towards it.",
+      "ride log's own numbers and leave out rides marked `excludeFromStats` (`lastRiddenOn` still counts them); an " +
+      "unmarked recorded drive tagged to a bike still counts towards it.",
     input: {
       id: id.optional().describe("Return just this bike."),
       from: date.optional().describe("Count only rides on or after this date."),
@@ -508,7 +511,7 @@ export function registerTools(server: McpServer): void {
     description:
       "Ride tags: one per ride that has been matched to a bike. `activityId` is the ride's id in `rides_list`, " +
       "`bikeId` the bike's id in `garage_bikes`. `assignedBy` is `rule`, `manual` or `backfill`, with the " +
-      "`reason`. Each tag carries the ride's `localDate`, `movingSeconds` and `distanceMeters`. A ride with no tag " +
+      "`reason`. Each tag carries the ride's `localDate`, `movingSeconds`, `distanceMeters` and `excludeFromStats`. A ride with no tag " +
       "here hasn't been matched to a bike. Filter by `bikeId`, `activityId`, or a date range. " +
       PAGE,
     input: {

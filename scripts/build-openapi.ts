@@ -605,7 +605,7 @@ const ridesSpec = {
     title: "justmy.website — rides",
     version: "0.1.0",
     description:
-      "Token API for the rides module (the second ingestion module; the first with a binary input). Garmin FIT activities are uploaded, parsed once, and become the record of what was ridden. Every parsed field is an ingested fact — immutable from the surfaces; only name/note are writable. All quantities are SI (m, s, m/s, W, bpm, kcal, °C); display units are a client concern. Generated from Zod schemas + the read types; do not hand-edit.",
+      "Token API for the rides module (the second ingestion module; the first with a binary input). Garmin FIT activities are uploaded, parsed once, and become the record of what was ridden. Every parsed field is an ingested fact — immutable from the surfaces; only name, note and excludeFromStats are writable. A ride marked excludeFromStats is still listed but never summed (the weekly rollup skips it). All quantities are SI (m, s, m/s, W, bpm, kcal, °C); display units are a client concern. Generated from Zod schemas + the read types; do not hand-edit.",
   },
   security: [{ bearerAuth: [] }],
   components: {
@@ -681,8 +681,9 @@ const ridesSpec = {
         responses: { "200": { description: "Ride detail", content: { "application/json": { schema: { $ref: "#/components/schemas/RideDetail" } } } }, ...errorResponses },
       },
       patch: {
-        summary: "Write the human layer (name/note — the ONLY writable fields)",
-        description: "Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design.",
+        summary: "Write the human layer (name, note, excludeFromStats — the ONLY writable fields)",
+        description:
+          "Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. Changing it also refreshes the garage's copy, so the bike's totals follow.",
         parameters: [pathParam("id")],
         requestBody: jsonBody("RidePatch"),
         responses: { "200": { description: "Updated ride", content: { "application/json": { schema: { $ref: "#/components/schemas/RideView" } } } }, ...errorResponses },
@@ -921,7 +922,7 @@ const garageSpec = {
         security: [{ bearerAuth: [] }, { publisherToken: [] }],
         summary: "Apply the profile rules to a batch of rides",
         description:
-          "Each ride's profile is matched case-insensitively against the rules. Creates or re-points rule tags; never touches manual or backfill tags; a rule tag whose rule is gone is removed. Idempotent.",
+          "Each ride's profile is matched case-insensitively against the rules. Creates or re-points rule tags; never moves manual or backfill tags to another bike; a rule tag whose rule is gone is removed. Every existing tag's copied facts are refreshed from the ride handed over, including excludeFromStats when it is sent (absent leaves the copy as it is). Idempotent.",
         requestBody: jsonBody("Attribute"),
         responses: { ...okJson("What was tagged, left alone, or matched no rule", "AttributeResult"), ...errorResponses },
       },

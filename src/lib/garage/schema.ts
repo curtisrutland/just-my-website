@@ -49,6 +49,10 @@ export const rideFactsSchema = z
     sportProfileName: z.string().nullable(),
     movingSeconds: z.number().min(0),
     distanceMeters: z.number().min(0).nullable(),
+    // The ride's exclude-from-stats flag (rides #139). Optional so older callers keep working:
+    // absent leaves an existing tag's copy as it is (a new tag starts false). An excluded ride
+    // stays tagged but leaves the bike's totals.
+    excludeFromStats: z.boolean().optional(),
   })
   .strict();
 
@@ -98,7 +102,8 @@ export const rideTagListQuerySchema = z.object({
 
 /**
  * A bike with its profiles and the totals derived from its live ride tags (never stored). With a
- * `from`/`to` window, the totals cover only rides in it (`lastRiddenOn` too).
+ * `from`/`to` window, the totals cover only rides in it (`lastRiddenOn` too). Rides marked
+ * `excludeFromStats` stay out of `rides`, `movingSeconds` and `distanceMeters`; `lastRiddenOn` still counts them.
  */
 export const bikeViewSchema = z.object({
   id: z.uuid(),
@@ -130,6 +135,8 @@ export const rideTagViewSchema = z.object({
   sportProfileName: z.string().nullable(),
   movingSeconds: z.number(),
   distanceMeters: z.number().nullable(),
+  /** Copied from the ride: true when the rider left it out of totals, so it doesn't count toward the bike's. */
+  excludeFromStats: z.boolean(),
   createdAt: isoInstant,
   updatedAt: isoInstant,
 });

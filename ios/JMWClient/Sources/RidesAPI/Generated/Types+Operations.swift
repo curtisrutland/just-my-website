@@ -937,9 +937,9 @@ public enum Operations {
             }
         }
     }
-    /// Write the human layer (name/note — the ONLY writable fields)
+    /// Write the human layer (name, note, excludeFromStats — the ONLY writable fields)
     ///
-    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design.
+    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. Changing it also refreshes the garage's copy, so the bike's totals follow.
     ///
     /// - Remark: HTTP `PATCH /api/rides/{id}`.
     /// - Remark: Generated from `#/paths//api/rides/{id}/patch`.

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, gte, inArray, isNull, lte, max, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lte, max, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { garageBike, garageProfile, garageRide, type GarageBike, type GarageRide } from "@/lib/db/schema";
 import { decideAttribution, diffProfiles, normalizeProfile, type ExistingTag, type RuleMap } from "./rules";
@@ -71,6 +71,7 @@ export function toRideTagView(row: GarageRide): RideTagView {
     sportProfileName: row.sportProfileName,
     movingSeconds: row.movingSeconds,
     distanceMeters: row.distanceMeters,
+    excludeFromStats: row.excludeFromStats,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -85,12 +86,14 @@ async function withProfilesAndTotals(rows: GarageBike[], window: BikeWindow = {}
     .from(garageProfile)
     .where(and(liveProfile, inArray(garageProfile.bikeId, ids)))
     .orderBy(garageProfile.profile);
+  // A ride marked exclude-from-stats stays on the bike (and in lastRiddenOn) but out of its totals.
+  const counted = sql`not ${garageRide.excludeFromStats}`;
   const totals = await db
     .select({
       bikeId: garageRide.bikeId,
-      rides: count(),
-      movingSeconds: sum(garageRide.movingSeconds),
-      distanceMeters: sum(garageRide.distanceMeters),
+      rides: sql<number>`(count(*) filter (where ${counted}))::int`,
+      movingSeconds: sql<string | null>`sum(${garageRide.movingSeconds}) filter (where ${counted})`,
+      distanceMeters: sql<string | null>`sum(${garageRide.distanceMeters}) filter (where ${counted})`,
       lastRiddenOn: max(garageRide.localDate),
     })
     .from(garageRide)
@@ -107,7 +110,7 @@ async function withProfilesAndTotals(rows: GarageBike[], window: BikeWindow = {}
     totals.map((t) => [
       t.bikeId,
       {
-        rides: t.rides,
+        rides: Number(t.rides),
         movingSeconds: Number(t.movingSeconds ?? 0),
         distanceMeters: Number(t.distanceMeters ?? 0),
         lastRiddenOn: t.lastRiddenOn,
@@ -327,6 +330,7 @@ async function assertTaggable(bikeId: string) {
   if (bike.retiredOn) throw new GarageError(409, `${bike.name} is retired`);
 }
 
+/** The copied-fact columns. An absent `excludeFromStats` is left out, so an update keeps the copy as it is. */
 function factsColumns(facts: RideFacts) {
   return {
     activityId: facts.activityId,
@@ -335,7 +339,20 @@ function factsColumns(facts: RideFacts) {
     sportProfileName: facts.sportProfileName,
     movingSeconds: facts.movingSeconds,
     distanceMeters: facts.distanceMeters,
+    ...(facts.excludeFromStats === undefined ? {} : { excludeFromStats: facts.excludeFromStats }),
   };
+}
+
+/** True when the tag's copy of these facts is out of date. */
+function factsDiffer(row: GarageRide, facts: RideFacts): boolean {
+  return (
+    row.localDate !== facts.localDate ||
+    row.startedAt.getTime() !== new Date(facts.startedAt).getTime() ||
+    row.sportProfileName !== facts.sportProfileName ||
+    row.movingSeconds !== facts.movingSeconds ||
+    row.distanceMeters !== facts.distanceMeters ||
+    (facts.excludeFromStats !== undefined && row.excludeFromStats !== facts.excludeFromStats)
+  );
 }
 
 /**
@@ -408,8 +425,10 @@ async function loadRules(): Promise<RuleMap> {
 
 /**
  * Apply the profile rules to rides handed over by a caller that holds them (the daemon after
- * upload, the web upload, the /garage sweep). Idempotent: re-sending a ride changes nothing unless
- * a rule changed. Manual and backfill tags are never touched (`decideAttribution`).
+ * upload, the web upload, the /garage sweep, a ride's exclude-from-stats change). Idempotent:
+ * re-sending a ride changes nothing unless a rule or the ride's facts changed. Which bike a manual
+ * or backfill tag names is never touched (`decideAttribution`), but every existing tag's copied
+ * facts are refreshed from what the caller handed over.
  */
 export async function attribute(rides: RideFacts[]): Promise<AttributeResult> {
   const rules = await loadRules();
@@ -435,6 +454,10 @@ export async function attribute(rides: RideFacts[]): Promise<AttributeResult> {
     const decision = decideAttribution(ride.sportProfileName, tag, rules);
     switch (decision.action) {
       case "unchanged":
+        // Same bike; still bring the tag's copy of the facts up to date (the exclude flag moves).
+        if (current && factsDiffer(current.tag, ride)) {
+          await db.update(garageRide).set(factsColumns(ride)).where(eq(garageRide.id, current.tag.id));
+        }
         result.unchanged.push(ride.activityId);
         break;
       case "unmatched":

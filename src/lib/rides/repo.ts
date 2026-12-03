@@ -26,6 +26,7 @@ export function rideToView(row: Ride): RideView {
     id: row.id,
     name: row.name,
     note: row.note,
+    excludeFromStats: row.excludeFromStats,
     sport: row.sport,
     subSport: row.subSport,
     sportProfileName: row.sportProfileName,
@@ -176,11 +177,11 @@ export async function getRide(id: string, { includeStream = false } = {}): Promi
 /**
  * The weekly rollup, newest week first, at most `weeks` buckets. Weeks with no matching rides
  * are omitted (the strip renders what happened, not a calendar). `avgPowerWatts` is the mean
- * across rides that have it — null when none do.
+ * across rides that have it — null when none do. Rides marked `excludeFromStats` never count.
  */
 export async function weeklyStats({ weeks, sport }: { weeks: number; sport?: string }): Promise<WeeklyStats> {
   const weekStart = sql<string>`(date_trunc('week', ${ride.localDate}::date))::date`;
-  const conds: (SQL | undefined)[] = [live()];
+  const conds: (SQL | undefined)[] = [live(), eq(ride.excludeFromStats, false)];
   if (sport) conds.push(eq(ride.sport, sport));
   const rows = await db
     .select({
@@ -210,10 +211,10 @@ export async function weeklyStats({ weeks, sport }: { weeks: number; sport?: str
 
 // --- The human layer + lifecycle ---
 
-/** PATCH name/note (the schema already guarantees nothing else arrives). Returns the view. */
+/** PATCH the human layer (the schema already guarantees nothing else arrives). Returns the view. */
 export async function patchRide(
   id: string,
-  patch: { name?: string | null; note?: string | null }
+  patch: { name?: string | null; note?: string | null; excludeFromStats?: boolean }
 ): Promise<RideView | null> {
   const rows = await db
     .update(ride)

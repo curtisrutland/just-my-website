@@ -4,7 +4,7 @@ public import struct Foundation.URL
 public import struct Foundation.Data
 public import struct Foundation.Date
 import HTTPTypes
-/// Token API for the rides module (the second ingestion module; the first with a binary input). Garmin FIT activities are uploaded, parsed once, and become the record of what was ridden. Every parsed field is an ingested fact — immutable from the surfaces; only name/note are writable. All quantities are SI (m, s, m/s, W, bpm, kcal, °C); display units are a client concern. Generated from Zod schemas + the read types; do not hand-edit.
+/// Token API for the rides module (the second ingestion module; the first with a binary input). Garmin FIT activities are uploaded, parsed once, and become the record of what was ridden. Every parsed field is an ingested fact — immutable from the surfaces; only name, note and excludeFromStats are writable. A ride marked excludeFromStats is still listed but never summed (the weekly rollup skips it). All quantities are SI (m, s, m/s, W, bpm, kcal, °C); display units are a client concern. Generated from Zod schemas + the read types; do not hand-edit.
 public struct Client: APIProtocol {
     /// The underlying HTTP client.
     private let client: UniversalClient
@@ -474,9 +474,9 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// Write the human layer (name/note — the ONLY writable fields)
+    /// Write the human layer (name, note, excludeFromStats — the ONLY writable fields)
     ///
-    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design.
+    /// Every measured field is immutable from the surfaces; corrections happen via reprocess. Unknown fields are 400s by design. excludeFromStats leaves the ride out of every total (weekly rollup, stats, bike mileage) while lists still show it — for a ride that recorded a drive. Changing it also refreshes the garage's copy, so the bike's totals follow.
     ///
     /// - Remark: HTTP `PATCH /api/rides/{id}`.
     /// - Remark: Generated from `#/paths//api/rides/{id}/patch`.

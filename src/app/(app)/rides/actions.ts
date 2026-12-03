@@ -78,6 +78,27 @@ export async function saveNoteAction(id: string, note: string) {
   revalidatePath("/rides");
 }
 
+/**
+ * Leave the ride out of every total, or count it again (#139). The log still lists it. The garage
+ * keeps its own copy of the flag (CONVENTIONS §9), so hand the ride over again to refresh it;
+ * best-effort, like the upload: the /garage sweep refreshes every tag's copy too.
+ */
+export async function setExcludeFromStatsAction(id: string, excludeFromStats: boolean) {
+  await requireUser();
+  const ride = await patchRide(id, ridePatchSchema.parse({ excludeFromStats }));
+  if (ride) {
+    try {
+      await attribute([rideFacts(ride)]);
+    } catch (e) {
+      console.error("garage refresh after exclude-from-stats failed", e);
+    }
+  }
+  revalidatePath(`/rides/${id}`);
+  revalidatePath("/rides");
+  revalidatePath("/rides/stats");
+  revalidatePath("/garage");
+}
+
 /** Soft-delete (a bad upload). The raw file stays in Blob; re-uploading it restores the ride
  *  as a fresh row. */
 export async function deleteRideAction(id: string) {

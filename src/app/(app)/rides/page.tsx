@@ -4,6 +4,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { mdShort, weekLine, weekStartOf } from "@/components/rides/format";
 import { localStartTime } from "@/components/rides/localTime";
 import { RideCard } from "@/components/rides/RideCard";
+import { RidesTabs } from "@/components/rides/stats/RidesTabs";
 import { UploadPanel } from "@/components/rides/UploadPanel";
 import { todayISO } from "@/lib/date";
 import { listBikes, tagsForActivities } from "@/lib/garage/repo";
@@ -41,9 +42,11 @@ export default async function RideLogPage({ searchParams }: { searchParams: Prom
   const filter = sp.sport && (sp.sport === "all" || otherSports.includes(sp.sport)) ? sp.sport : "rides";
   const shown = filter === "all" ? items : filter === "rides" ? cycling : items.filter((r) => r.sport === filter);
 
-  // Weekly aggregates (cycling only, per the brief), keyed by Monday of the ISO week.
+  // Weekly aggregates (cycling only, per the brief), keyed by Monday of the ISO week. A ride left
+  // out of totals (#139) is still listed below, just never summed.
   const weeks = new Map<string, { rides: number; dist: number; asc: number; mov: number }>();
   for (const r of cycling) {
+    if (r.excludeFromStats) continue;
     const w = weekStartOf(r.localDate);
     const agg = weeks.get(w) ?? { rides: 0, dist: 0, asc: 0, mov: 0 };
     agg.rides += 1;
@@ -98,6 +101,8 @@ export default async function RideLogPage({ searchParams }: { searchParams: Prom
         </div>
       }
     >
+      <RidesTabs active="log" />
+
       {/* weekly strip — one quiet mono line, not a hero */}
       <section style={{ display: "flex", alignItems: "baseline", gap: 16, flexWrap: "wrap", paddingBottom: 16, borderBottom: "1px solid var(--color-border)" }}>
         <span style={{ fontFamily: mono, fontSize: 9.5, letterSpacing: "0.14em", color: "var(--color-text-muted)" }}>THIS WEEK</span>
