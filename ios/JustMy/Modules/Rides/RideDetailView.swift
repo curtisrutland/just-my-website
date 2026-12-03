@@ -7,10 +7,22 @@ import SwiftUI
 /// One ride (docs/ios-design-handoff.md §5.4): the route, the facts, where the heart rate was, and
 /// the ride over time. Sections for channels the device didn't record are absent, not empty.
 struct RideDetailView: View {
-    let summary: RideSummary
+    /// The ride to load, and the title to show until it arrives.
+    let id: String
+    let placeholderTitle: String
     @Environment(\.api) private var api
     @State private var loader = Loader<RideDetail>()
     @State private var replaying = false
+
+    init(summary: RideSummary) {
+        self.init(id: summary.id, title: summary.title)
+    }
+
+    /// From anywhere that knows only the ride's id (the stats footnotes).
+    init(id: String, title: String) {
+        self.id = id
+        self.placeholderTitle = title
+    }
 
     var body: some View {
         ScrollView {
@@ -53,7 +65,7 @@ struct RideDetailView: View {
             .pageContent()
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(loader.value?.title ?? summary.title)
+        .navigationTitle(loader.value?.title ?? placeholderTitle)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         .task { await load() }
@@ -66,7 +78,7 @@ struct RideDetailView: View {
 
     private func load() async {
         guard let api else { return }
-        await loader.load { try await api.rides.getApiRidesId(.init(path: .init(id: summary.id), query: .init(streams: ._1))).ok.body.json }
+        await loader.load { try await api.rides.getApiRidesId(.init(path: .init(id: id), query: .init(streams: ._1))).ok.body.json }
     }
 }
 

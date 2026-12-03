@@ -55,6 +55,13 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/rides/weekly`.
     /// - Remark: Generated from `#/paths//api/rides/weekly/get`.
     func getApiRidesWeekly(_ input: Operations.GetApiRidesWeekly.Input) async throws -> Operations.GetApiRidesWeekly.Output
+    /// Riding stats for a period, sliced by ride type and bike (the web /rides/stats view)
+    ///
+    /// Totals with the period before beside them, totals over time split by type and bike, breakdowns, time by weekday and start hour, and time in heart-rate zones. Cut-adjusted; rides marked excludeFromStats are listed in leftOut, never summed. Needs rides:read; the bike fields are garage data and come back only to a caller that also holds garage:read (null otherwise, and a bike slice is ignored). Device tokens: rides:read (+ garage:read).
+    ///
+    /// - Remark: HTTP `GET /api/rides/stats`.
+    /// - Remark: Generated from `#/paths//api/rides/stats/get`.
+    func getApiRidesStats(_ input: Operations.GetApiRidesStats.Input) async throws -> Operations.GetApiRidesStats.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -175,6 +182,21 @@ extension APIProtocol {
         headers: Operations.GetApiRidesWeekly.Input.Headers = .init()
     ) async throws -> Operations.GetApiRidesWeekly.Output {
         try await getApiRidesWeekly(Operations.GetApiRidesWeekly.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Riding stats for a period, sliced by ride type and bike (the web /rides/stats view)
+    ///
+    /// Totals with the period before beside them, totals over time split by type and bike, breakdowns, time by weekday and start hour, and time in heart-rate zones. Cut-adjusted; rides marked excludeFromStats are listed in leftOut, never summed. Needs rides:read; the bike fields are garage data and come back only to a caller that also holds garage:read (null otherwise, and a bike slice is ignored). Device tokens: rides:read (+ garage:read).
+    ///
+    /// - Remark: HTTP `GET /api/rides/stats`.
+    /// - Remark: Generated from `#/paths//api/rides/stats/get`.
+    public func getApiRidesStats(
+        query: Operations.GetApiRidesStats.Input.Query = .init(),
+        headers: Operations.GetApiRidesStats.Input.Headers = .init()
+    ) async throws -> Operations.GetApiRidesStats.Output {
+        try await getApiRidesStats(Operations.GetApiRidesStats.Input(
             query: query,
             headers: headers
         ))

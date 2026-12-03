@@ -4,6 +4,9 @@ import type {
   cutViewSchema,
   recordedSchema,
   rideDetailSchema,
+  rideStatsQuerySchema,
+  rideStatsSchema,
+  statsTotalsSchema,
   rideStreamViewSchema,
   rideViewSchema,
   timeInHrZoneSchema,
@@ -40,3 +43,8 @@ export type CutSummaryView = z.infer<typeof cutSummarySchema>;
 
 export type WeeklyBucket = z.infer<typeof weeklyBucketSchema>;
 export type WeeklyStats = z.infer<typeof weeklyStatsSchema>;
+
+/** The riding stats view (GET /api/rides/stats, the web /rides/stats). */
+export type RideStatsView = z.infer<typeof rideStatsSchema>;
+export type RideStatsQuery = z.infer<typeof rideStatsQuerySchema>;
+export type StatsTotals = z.infer<typeof statsTotalsSchema>;

@@ -165,8 +165,8 @@ a route the app doesn't need stays off the list even if it's harmless.
 | macros | `GET /api/macros/days/{date}` |
 | weight | `GET /api/weight/rollup`, `GET /api/weight/entries`, `GET /api/weight/days/{date}` |
 | lifting | `GET /api/lifting/sessions`, `GET /api/lifting/sessions/{id}`, `GET /api/lifting/lifts/{templateId}` |
-| rides | `GET /api/rides`, `GET /api/rides/{id}` (incl. `?streams=1`), `GET /api/rides/weekly`, `GET /api/rides/stats` (§11; *proposed*) |
-| garage | none of its own routes yet; `garage:read` unlocks the bike fields of `GET /api/rides/stats` (§11; *proposed*) |
+| rides | `GET /api/rides`, `GET /api/rides/{id}` (incl. `?streams=1`), `GET /api/rides/weekly`, `GET /api/rides/stats` (§11) |
+| garage | none of its own routes yet; `garage:read` unlocks the bike fields of `GET /api/rides/stats` (§11) |
 | vitals | `GET /api/vitals/summary`, `GET /api/vitals`, `GET /api/vitals/{date}` |
 | shopping | `GET /api/shopping/list` |
 
@@ -555,8 +555,8 @@ The reason to go native at all. **Not scoped until v1 and phase 2 (§6.1) ship**
 
 ## 11. Riding stats (#152)
 
-> **Status: DRAFT for approval** (2026-12-03). The web `/rides/stats` (#151) on the phone. No code
-> until it's approved.
+> **Status: approved and built** (2026-12-03, branch `feat/ios-ride-stats`). The web `/rides/stats`
+> (#151) on the phone.
 
 The web page answers "how much did I ride": a period (month, year, all), sliced by ride type and by
 bike, with totals against the period before, totals over time, breakdowns, when you ride, and time

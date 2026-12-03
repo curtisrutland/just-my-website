@@ -261,3 +261,103 @@ export const weeklyBucketSchema = z.object({
 });
 
 export const weeklyStatsSchema = z.object({ weeks: z.array(weeklyBucketSchema) });
+
+// --- Riding stats (GET /api/rides/stats and the web /rides/stats; docs/ios-app.md §11) ---
+
+/** Sums and counts over a set of rides. SI; `days` = distinct local dates ridden. */
+export const statsTotalsSchema = z.object({
+  rides: z.number().int(),
+  distanceMeters: z.number(),
+  movingSeconds: z.number(),
+  totalAscentMeters: z.number(),
+  days: z.number().int(),
+});
+
+export const rideTypeKeySchema = z.enum(["mountain", "gravel", "road", "bmx", "other"]);
+
+/** The stats query: a period and an optional slice. Unknown values fall back (period → this month). */
+export const rideStatsQuerySchema = z.object({
+  /** 'YYYY-MM', 'YYYY' or 'all'; default the current month. */
+  period: z.string().optional(),
+  type: rideTypeKeySchema.optional(),
+  /** A bike id, or 'untagged'. Needs garage:read; ignored without it. */
+  bike: z.string().min(1).optional(),
+});
+
+/** A ride named in the stats footnotes (left out, or suspect). */
+export const statsRideRefSchema = z.object({
+  id: z.uuid(),
+  localDate: calendarDate,
+  name: z.string().nullable(),
+  sportProfileName: z.string().nullable(),
+});
+
+/**
+ * How much riding in a period, sliced by ride type and (with garage:read) bike. Every number is a
+ * sum or count of the rides' own facts, cut-adjusted; rides marked `excludeFromStats` are listed in
+ * `leftOut`, never summed. Bike fields are null when the caller can't read the garage. Each series
+ * has a color `slot` (1–4, or null for the neutral "other"), fixed per entity so a filter never
+ * repaints the survivors.
+ */
+export const rideStatsSchema = z.object({
+  period: z.object({
+    kind: z.enum(["month", "year", "all"]),
+    /** The period as a query value: 'YYYY-MM', 'YYYY', 'all'. */
+    param: z.string(),
+    from: calendarDate,
+    to: calendarDate,
+    /** True while today falls inside it: its totals are still growing. */
+    inProgress: z.boolean(),
+    /** The period before / after as a query value; `nextParam` is null when it would be in the future, both null for 'all'. */
+    previousParam: z.string().nullable(),
+    nextParam: z.string().nullable(),
+  }),
+  /** The first ride's date, where the log begins (null with no rides). */
+  logStartsOn: calendarDate.nullable(),
+  /** What the totals are compared with: the same days of the period before while one is in progress. Null before the log began, and for 'all'. */
+  comparison: z.object({ from: calendarDate, to: calendarDate, partial: z.boolean() }).nullable(),
+  /** The slice as applied. `bikeIgnored` when a bike was asked for without garage:read. */
+  slice: z.object({ type: rideTypeKeySchema.nullable(), bike: z.string().nullable(), bikeIgnored: z.boolean() }),
+  totals: statsTotalsSchema,
+  previousTotals: statsTotalsSchema.nullable(),
+  types: z.array(z.object({ key: rideTypeKeySchema, label: z.string(), slot: z.number().int().nullable() })),
+  /** Every bike, by when it joined the garage; the first four have a slot, later ones fold into "other". Null without garage:read. */
+  bikes: z.array(z.object({ id: z.uuid(), name: z.string(), slot: z.number().int().nullable(), retired: z.boolean() })).nullable(),
+  /** True when some ride in the log has no bike (the "untagged" filter). Null without garage:read. */
+  hasUntagged: z.boolean().nullable(),
+  /**
+   * The chart's columns (a month by day, longer periods by month), empty ones included. `byType` and
+   * `byBike` hold totals only for the keys that rode in that column; `byBike` keys are bike ids or
+   * "other" (untagged and fifth-on bikes), null without garage:read.
+   */
+  buckets: z.array(
+    z.object({
+      key: z.string(),
+      from: calendarDate,
+      to: calendarDate,
+      byType: z.record(z.string(), statsTotalsSchema),
+      byBike: z.record(z.string(), statsTotalsSchema).nullable(),
+    })
+  ),
+  /** Totals per ride type in the period, biggest distance first. */
+  byType: z.array(z.object({ key: rideTypeKeySchema, totals: statsTotalsSchema })),
+  /** Totals per bike (id or "other"), biggest distance first. Null without garage:read. */
+  byBike: z.array(z.object({ key: z.string(), totals: statsTotalsSchema })).nullable(),
+  /** Rides and moving time per weekday, Monday first. */
+  weekday: z.array(z.object({ rides: z.number().int(), movingSeconds: z.number() })),
+  /** Rides and moving time by local start hour, 0–23. */
+  startHour: z.array(z.object({ rides: z.number().int(), movingSeconds: z.number() })),
+  /** The watch's own time-in-zone histograms, summed: below zone 1, zones 1–5, above zone 5. */
+  hrZones: z.object({
+    seconds: z.array(z.number()),
+    /** Per limit, the lowest and highest bpm any counted ride recorded it at. */
+    limits: z.array(z.object({ min: z.number(), max: z.number() })),
+    /** The newest counted ride's six limits, for labels. */
+    latestLimits: z.array(z.number()).nullable(),
+    rides: z.number().int(),
+  }),
+  /** Rides in the period (and slice) left out of totals. */
+  leftOut: z.array(statsRideRefSchema),
+  /** Counted rides topping 30 mph: probably a recorded drive not yet cut. */
+  suspect: z.array(statsRideRefSchema.extend({ maxSpeedMps: z.number() })),
+});

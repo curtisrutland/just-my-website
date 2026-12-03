@@ -37,6 +37,10 @@ import {
   rideViewSchema,
   timeInHrZoneSchema,
   weeklyStatsSchema,
+  rideStatsSchema,
+  rideTypeKeySchema,
+  statsRideRefSchema,
+  statsTotalsSchema,
 } from "../src/lib/rides/schema";
 import {
   shoppingCreateSchema,
@@ -626,6 +630,10 @@ const ridesSpec = {
         RideStream: rideStreamViewSchema,
         RideDetail: rideDetailSchema,
         WeeklyStats: weeklyStatsSchema,
+        RideStats: rideStatsSchema,
+        StatsTotals: statsTotalsSchema,
+        StatsRideRef: statsRideRefSchema,
+        RideTypeKey: rideTypeKeySchema,
       }),
       IngestResult: {
         allOf: [
@@ -729,6 +737,20 @@ const ridesSpec = {
           { name: "sport", in: "query", schema: { type: "string", default: "cycling" }, description: "defaults to cycling (rides-first); pass 'all' for every activity" },
         ],
         responses: { "200": { description: "Weekly stats", content: { "application/json": { schema: { $ref: "#/components/schemas/WeeklyStats" } } } }, ...errorResponses },
+      },
+    },
+    "/api/rides/stats": {
+      get: {
+        security: deviceSecurity,
+        summary: "Riding stats for a period, sliced by ride type and bike (the web /rides/stats view)",
+        description:
+          "Totals with the period before beside them, totals over time split by type and bike, breakdowns, time by weekday and start hour, and time in heart-rate zones. Cut-adjusted; rides marked excludeFromStats are listed in leftOut, never summed. Needs rides:read; the bike fields are garage data and come back only to a caller that also holds garage:read (null otherwise, and a bike slice is ignored). Device tokens: rides:read (+ garage:read).",
+        parameters: [
+          { name: "period", in: "query", schema: { type: "string" }, description: "'YYYY-MM', 'YYYY' or 'all'; default the current month (America/Chicago)" },
+          { name: "type", in: "query", schema: { type: "string", enum: ["mountain", "gravel", "road", "bmx", "other"] }, description: "slice to one ride type" },
+          { name: "bike", in: "query", schema: { type: "string" }, description: "slice to one bike id, or 'untagged' (needs garage:read)" },
+        ],
+        responses: { "200": { description: "Riding stats", content: { "application/json": { schema: { $ref: "#/components/schemas/RideStats" } } } }, ...errorResponses },
       },
     },
   },

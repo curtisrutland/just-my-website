@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { unauthorized } from "@/lib/http/errors";
 import { findLiveTokenByRaw, touchLastSeen, type DeviceTokenIdentity } from "./device-tokens";
-import type { ModuleScope } from "./scopes";
+import type { DeviceScope, ModuleScope } from "./scopes";
 
 /**
  * Token auth at the `/api` boundary (CONVENTIONS §2). Two bearer tokens, no anonymous/session path:
@@ -122,7 +122,7 @@ export function requireDisplayToken(request: Request): DisplayAuthOk | AuthFail 
  * (`docs/ios-app.md` §3.4) and a test, not just a call site.
  */
 export type ScopeTokenKind = TokenKind | "device";
-type ScopeAuthOk = { ok: true; kind: ScopeTokenKind; tokenId?: string };
+type ScopeAuthOk = { ok: true; kind: ScopeTokenKind; tokenId?: string; scopes?: readonly DeviceScope[] };
 
 export async function requireScope(request: Request, scope: ModuleScope): Promise<ScopeAuthOk | AuthFail> {
   const token = extractBearer(request);
@@ -135,7 +135,17 @@ export async function requireScope(request: Request, scope: ModuleScope): Promis
     return { ok: false, response: unauthorized(`Token lacks required scope: ${scope}`) };
   }
   touchLastSeen(device.id);
-  return { ok: true, kind: "device", tokenId: device.id };
+  return { ok: true, kind: "device", tokenId: device.id, scopes: device.scopes };
+}
+
+/**
+ * Whether a caller that already passed `requireScope` also holds `scope`: for a route that serves
+ * one module's read and adds another module's fields only to callers allowed to see them (the bike
+ * fields of GET /api/rides/stats, `docs/ios-app.md` §11). The env tokens hold every scope, as in
+ * `requireScope`; a device token holds what it was minted with.
+ */
+export function grantsScope(auth: ScopeAuthOk, scope: ModuleScope): boolean {
+  return auth.kind !== "device" || (auth.scopes ?? []).includes(scope);
 }
 
 /**

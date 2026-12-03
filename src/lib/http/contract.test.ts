@@ -4,7 +4,7 @@ import type * as z from "zod";
 import { dayRollupSchema } from "@/lib/macros/schema";
 import { weightEntryViewSchema, weightRollupSchema } from "@/lib/weight/schema";
 import { liftProgressionSchema, sessionDetailSchema, sessionListSchema } from "@/lib/lifting/schema";
-import { rideDetailSchema, rideListSchema, weeklyStatsSchema } from "@/lib/rides/schema";
+import { rideDetailSchema, rideListSchema, rideStatsSchema, weeklyStatsSchema } from "@/lib/rides/schema";
 import { vitalsDayViewSchema, vitalsRollupSchema } from "@/lib/vitals/schema";
 import { shoppingItemRowSchema, shoppingListSchema } from "@/lib/shopping/schema";
 import { getEntryByDay, hardDeleteEntry } from "@/lib/weight/repo";
@@ -22,6 +22,7 @@ import { GET as liftingLift } from "@/app/api/lifting/lifts/[templateId]/route";
 import { GET as rides } from "@/app/api/rides/route";
 import { GET as ride } from "@/app/api/rides/[id]/route";
 import { GET as ridesWeekly } from "@/app/api/rides/weekly/route";
+import { GET as ridesStats } from "@/app/api/rides/stats/route";
 import { GET as vitalsList } from "@/app/api/vitals/route";
 import { GET as vitalsDay } from "@/app/api/vitals/[date]/route";
 import { GET as vitalsSummary } from "@/app/api/vitals/summary/route";
@@ -114,6 +115,11 @@ describe("response contract — the iOS allowlist", () => {
     expect(full.stream?.data.t.length).toBeGreaterThan(0);
     const weekly = await expectContract(ridesWeekly(req("/api/rides/weekly")), weeklyStatsSchema);
     expect(weekly.weeks.length).toBeGreaterThan(0);
+    // Riding stats: a finished month, a year, all time, and a slice, each against the published schema.
+    for (const q of ["period=2026-11", "period=2026", "period=all", "period=2026-11&type=mountain"]) {
+      const stats = await expectContract(ridesStats(req(`/api/rides/stats?${q}`)), rideStatsSchema);
+      expect(stats.bikes).not.toBeNull();
+    }
   });
 
   it("vitals: list, a day, the summary", async () => {
