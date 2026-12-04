@@ -139,7 +139,11 @@ export function Landing() {
         {/* footer */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 24, fontFamily: "var(--font-mono)", fontSize: 10.5, color: "var(--color-text-muted)" }}>
           <span>
-            {mods.length} modules · {live} live{sites ? ` · ${sites} off-site` : ""}
+            {mods.length} modules · {live} live{sites ? ` · ${sites} off-site` : ""} ·{" "}
+            {/* Not a module, so not a row: paired phones and panels (the rail's "devices" link). */}
+            <Link href="/settings/devices" style={{ color: "var(--color-accent)", textDecoration: "none" }}>
+              devices ›
+            </Link>
           </span>
           <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--color-success)" }} />
