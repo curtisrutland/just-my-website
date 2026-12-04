@@ -134,7 +134,8 @@ token API routes, Clerk-gated UI, generated OpenAPI fragment, and a Python skill
 `manage-vitals`). A seventh
 skill, **`manage-health`**, is the one sanctioned cross-cut (`docs/CONVENTIONS.md` §9): a
 read-only unified daily/weekly view over the five health modules, assembled at the skill layer
-from their existing read endpoints — no server-side aggregation. The seventh module, the
+from the claude.ai connector's read tools — no server-side aggregation, and no client or token of
+its own. The seventh module, the
 **garage** (v1: bikes, profile rules, ride tags; `docs/garage-model.md`), has its API, UI, OpenAPI
 fragment and a small skill, `manage-garage` (mileage per bike, tagging rides); parts and service
 intervals are its roadmap.

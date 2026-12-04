@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { loadRideStats } from "@/app/(app)/rides/stats/load";
+import { loadRideStats } from "@/lib/surfaces/ride-stats";
 import { grantsScope, requireScope } from "@/lib/auth/tokens";
 import { todayISO } from "@/lib/date";
 import { validationError } from "@/lib/http/errors";

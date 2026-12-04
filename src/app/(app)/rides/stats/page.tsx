@@ -21,7 +21,7 @@ import {
   type RideType,
   type Totals,
 } from "@/lib/rides/stats";
-import { loadRideStats } from "./load";
+import { loadRideStats } from "@/lib/surfaces/ride-stats";
 
 export const dynamic = "force-dynamic";
 

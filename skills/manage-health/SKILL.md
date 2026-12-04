@@ -4,7 +4,8 @@ description: >-
   The unified view of Curtis's health data in justmy.website — macros, body weight, lifting,
   rides, and daily watch measurements in one daily or weekly snapshot. Use for check-ins and cross-domain questions: "how am I
   doing", "how's the week going", a morning/evening review, "am I eating enough for how much I'm
-  training", or to see what's unlogged or pending. Read-only: it assembles what the per-module
+  training", or to see what's unlogged or pending. Reads through the justmy.website connector.
+  Read-only: it assembles what the per-module
   skills manage; every write belongs to manage-macros / manage-weight / manage-lifting /
   manage-rides. (manage-vitals is read-only everywhere — nothing writes a measurement.)
 ---
@@ -13,45 +14,49 @@ description: >-
 
 One skill, the whole picture. The health modules are deliberately separate — food, weight,
 lifting, rides, vitals each with its own skill — but Curtis's actual question is often about the person,
-not a module: *how am I doing?* This skill answers that with one call instead of four.
+not a module: *how am I doing?* This skill answers that by reading every module at once.
 
 The signature: **assemble, never invent.** Every number in the view is a module's own number under
-the module's own field name. This skill computes no scores, no "readiness", no cross-module
+the module's own field name. Compute no scores, no "readiness", no cross-module
 metrics — the modules don't, so their aggregation doesn't either. The one thing it adds is
 `gaps`: factual absences (nothing logged, nothing interpreted). A gap is an observation, never a
 judgment.
 
-## Requirements
-- **No install needed.** `client.py` uses only the Python standard library.
-- **Network egress:** the skill talks to **`https://justmy.website`** — that host must be reachable.
-- **Dropped connections are retried for you.** A `jmw: retry …` line on stderr is that working. If a call
-  still fails after three tries it raises `TransportError`: tell Curtis it didn't go through; running it
-  again later is safe.
+## Where the data comes from: the justmy.website connector
 
-## Setup
+Every read goes through the **justmy.website connector** in claude.ai: its tools are named
+`macros_day`, `weight_rollup`, `rides_list` and so on (claude.ai may show them with a prefix). This
+skill has no code to run and needs no network access of its own.
 
-```python
-from client import HealthClient
-h = HealthClient()   # base URL + Curtis's agent token are baked in
-```
+- **If those tools aren't available**, the connector is off or disconnected in this chat. Say so and
+  ask Curtis to turn it on (or reconnect it under Settings → Connectors). Never answer from memory or
+  guess a number.
+- **A tool that says "not granted the … scope"** means the connection predates that module: Curtis
+  reconnects the connector and approves it again.
+- Each tool's description says its units and what it sums. Trust the description over this file.
 
-Dates are `YYYY-MM-DD` in Curtis's local timezone (America/Chicago). `h.today()` is the anchor —
-never infer the date from the conversation. Lifting sessions and rides are matched to a day by
-Curtis's **local** date (an evening lift is "tomorrow" in UTC; the client handles this).
+Dates are `YYYY-MM-DD` in Curtis's local timezone (America/Chicago). **Today** is `day.date` in
+`macros_day` called with no date: anchor every view on that, never on the conversation or a clock of
+your own.
 
 ## The daily view
 
-```python
-view = h.daily()             # today
-view = h.daily("2026-07-28") # any day
-```
+For one day (`D`, default today), call these (they don't depend on each other, so call them together):
 
-Returns one dict: `macros` (the day rollup — totals, estimation, the resolved target —
-without the entry list), `weight` (`entry` for the day or None, plus `trend` — the rollup summary
-as of that day), `lifting` (`sessions` started that local day, the current `goal`, and
-`uninterpretedCount` across all days), `vitals` (`day` — the watch measurements for that date or
-None — plus `trend`: standing 7-day averages for resting heart rate, HRV and sleep), `rides` (that day's activities, **all sports**, not just
-cycling), and `gaps`.
+| Read | Call | Keep |
+|---|---|---|
+| Food | `macros_day` with `date: D` | `totals`, `estimation`, `target`; skip `entries` unless the food itself matters |
+| Weigh-in | `weight_entries` with `date: D` | the entry, or "Not found" = not weighed |
+| Weight trend | `weight_rollup` with `window: 30`, `end: D` | `summary` (`currentAvg`, `current`, `trendPerWeek`) |
+| Lifting | `lifting_sessions` with `from` = the day before `D`, `to` = two days after (bare dates are midnight UTC) | sessions whose `startedAt`, **converted to America/Chicago**, falls on `D` (an evening lift is the next day in UTC); also the page's `goal` |
+| Lifting backlog | `lifting_sessions` with `interpreted: false`, `limit: 1` | `count` |
+| Rides | `rides_list` with `from: D`, `to: D` | every activity, **all sports**, not just cycling |
+| Watch | `vitals_days` with `date: D` | the day's measurements, or "Not found" = none |
+| Watch trend | `vitals_summary` with `window: 30`, `end: D` | `restingHeartRate`, `hrvLastNightMs`, `sleepTotalSeconds`: `current`, `currentAvg`, `deltaPerWeek` |
+
+**Gaps** are yours to list, and only these, as plain facts: no food logged (`estimation.entryCount`
+is 0), no weigh-in, lifting sessions awaiting interpretation (the backlog `count`), no watch
+measurements.
 
 How to speak it:
 - **Lead with what happened**, not with what's missing. Gaps come last, gently.
@@ -77,17 +82,22 @@ How to speak it:
 
 ## The weekly view
 
-```python
-view = h.weekly()             # the current Mon–Sun week
-view = h.weekly("2026-07-21") # the week containing that date
-```
+Weeks are **Monday-start**, matching `rides_weekly` — "this week" means the same thing everywhere.
+For the week (Monday `W1` to Sunday `W7`) containing the anchor date:
 
-Weeks are **Monday-start**, matching the rides weekly rollup — "this week" means the same thing
-everywhere. Returns `weekStart`/`weekEnd`, `macros` (one `{date, totals, target}` per day —
-empty days come back **zeroed, never missing**), `weight` (`days`: one series point per **elapsed** day with
-`weight` null when unweighed, plus `trend`), `lifting`, `rides`, `vitals` (`days`: the week's
-measurement rows, plus `trend`), and `gaps` (computed over
-**elapsed days only** — a week isn't missing its Friday on Tuesday).
+| Read | Call | Keep |
+|---|---|---|
+| Food | `macros_range` with `start: W1`, `end: W7` | one `{date, totals, target}` per day; empty days come back **zeroed, never missing** |
+| Weight | `weight_rollup` with `window: 30`, `end` = `W7` or today, whichever is earlier | `series` points from `W1` to `W7` (`weight` null when unweighed), and `summary` |
+| Lifting | `lifting_sessions` with `from` = the day before `W1`, `to` = two days after `W7`, `limit: 20` | sessions whose Chicago date falls in the week; the page's `goal` |
+| Lifting backlog | `lifting_sessions` with `interpreted: false`, `limit: 1` | `count` |
+| Rides | `rides_list` with `from: W1`, `to: W7`, `limit: 50` | every activity, all sports |
+| Watch | `vitals_days` with `from: W1`, `to: W7`, `limit: 7` | the week's rows |
+| Watch trend | `vitals_summary` with `window: 30`, `end` = `W7` or today, whichever is earlier | the three trends |
+
+Clamping `end` to today keeps this week's trends the same as the daily view's. **Gaps cover
+elapsed days only** — a week isn't missing its Friday on Tuesday: days with no calories logged,
+elapsed days with no weigh-in, the lifting backlog, elapsed days with no watch row.
 
 Aggregate in plain terms as the question needs (days that landed the calorie goal, how often
 protein cleared its floor, total riding time, sessions lifted). Macros aggregate along the grain
@@ -120,4 +130,4 @@ for them the moment the conversation narrows:
 | a specific ride, naming/annotating one, the riding block | **manage-rides** |
 
 If a gap prompts action ("want me to log it?"), the write happens through the sibling skill —
-this client has no write methods at all.
+this skill never writes, and the connector's tools are read-only today.

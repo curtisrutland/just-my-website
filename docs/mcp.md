@@ -108,6 +108,7 @@ Where the API has a list route and a get-by-id route, one tool serves both: an `
 | `rides_list` | `rides:read` | `listRides(…)`; filters `from`, `to`, `sport`, `q` | `GET /api/rides` |
 | `rides_detail` | `rides:read` | `getRide(id, { includeStream })` | `GET /api/rides/{id}` |
 | `rides_weekly` | `rides:read` | `weeklyStats({ weeks, sport })` | `GET /api/rides/weekly` |
+| `rides_stats` | `rides:read` (bike fields need `garage:read` too) | `loadRideStats(query, today, { withGarage })` | `GET /api/rides/stats` |
 | `lifting_sessions` | `lifting:read` | `listSessions(…)`, or `getSession(id)` | `GET /api/lifting/sessions`, `/sessions/{id}` |
 | `lifting_goal` | `lifting:read` | `getGoalOn(on)`, or `listGoals(…)` with `history` | `GET /api/lifting/goal`, `/goals` |
 | `lifting_lift` | `lifting:read` | `getLiftProgression(templateId)` | `GET /api/lifting/lifts/{templateId}` |
@@ -117,6 +118,10 @@ Where the API has a list route and a get-by-id route, one tool serves both: an `
 | `shopping_items` | `shopping:read` | `listItems(…)`, or `getItemById(id)` | `GET /api/shopping/items`, `/items/{id}` |
 | `garage_bikes` | `garage:read` | `listBikes(…)`, or `getBike(id, window)` | `GET /api/garage/bikes`, `/bikes/{id}` |
 | `garage_rides` | `garage:read` | `listRideTags(…)` | `GET /api/garage/rides` |
+
+`rides_stats` reads two modules, as its route does: the surface glue both share is
+`src/lib/surfaces/ride-stats.ts`. A grant without `garage:read` gets the view with every bike field
+null and types from the device profile, the same answer the route gives a token without that scope.
 
 **How the tools differ from the routes**, all deliberate:
 - A page is 20 items by default (the API's is 50), to keep answers small. The maximum is still 100.
@@ -131,8 +136,8 @@ shape, and when a number needs a question first (a ride over about 30 mph is pro
 drive). How to *act* on the data belongs in the skills.
 
 **The cost of the list.** Every tool's definition is sent with every conversation that has the
-connector on. The 20 read tools are about 20,000 characters (`tools.test.ts` holds a budget of
-22,000). Two things keep it down: dates and ids are validated by refinement instead of zod's built-in
+connector on. The 21 read tools are about 22,600 characters (`tools.test.ts` holds a budget of
+23,000). Two things keep it down: dates and ids are validated by refinement instead of zod's built-in
 formats, which publish a 200-character regular expression per field, and list and get-by-id share a
 tool.
 
@@ -170,7 +175,19 @@ The automated tests are `src/lib/mcp/oauth.test.ts` (the rules), `src/app/oauth/
 `src/app/mcp/tools.test.ts` (every tool: its shape, its scope check, not-found, bad arguments). The
 last two run against the database and share `src/app/mcp/test-kit.ts`.
 
-## 7. Not done
+## 7. Skills on the connector
+
+A skill that runs on the connector names the tools in its `SKILL.md` and ships no `client.py`, so the
+build (`scripts/build-skills.mjs`) gives it no transport and no token, and refuses a file in it that
+asks for one. Its zip is the playbook alone and needs no code execution in claude.ai. When the
+connector is off, the skill says so and asks for it to be turned on, rather than answering from memory.
+
+| Skill | On the connector |
+|---|---|
+| `manage-health` | Yes (#143) |
+| Every other `manage-*` | Not yet: their writes have no tools (#144 to #147) |
+
+## 8. Not done
 
 - Claude Code as a client (it needs a loopback redirect in production).
 - Any write.

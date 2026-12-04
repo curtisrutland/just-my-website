@@ -15,7 +15,9 @@ import {
   listFoods,
 } from "@/lib/macros/repo";
 import { getRide, listRides, weeklyStats } from "@/lib/rides/repo";
+import { rideStatsQuerySchema, rideTypeKeySchema } from "@/lib/rides/schema";
 import { getItemById, getList, listItems } from "@/lib/shopping/repo";
+import { loadRideStats } from "@/lib/surfaces/ride-stats";
 import { searchFoods } from "@/lib/usda/client";
 import { getDay as getVitalsDay, getRollup as getVitalsRollup, listDays as listVitalsDays, toView as vitalsView } from "@/lib/vitals/repo";
 import { getEntryByDay, getRollup as getWeightRollup, listEntries as listWeightEntries } from "@/lib/weight/repo";
@@ -64,7 +66,8 @@ type ToolSpec<Shape extends z.ZodRawShape> = {
   input: Shape;
   /** True when the tool reaches a service outside this platform. */
   openWorld?: boolean;
-  read: (args: z.infer<z.ZodObject<Shape>>) => Promise<unknown>;
+  /** `grant.scopes` lets a read include another module's data only when the grant may see it. */
+  read: (args: z.infer<z.ZodObject<Shape>>, grant: { scopes: string[] }) => Promise<unknown>;
 };
 
 /**
@@ -73,13 +76,14 @@ type ToolSpec<Shape extends z.ZodRawShape> = {
  */
 function reader<Shape extends z.ZodRawShape>(server: McpServer, spec: ToolSpec<Shape>): void {
   const run = async (args: z.infer<z.ZodObject<Shape>>, ctx: ServerContext): Promise<ToolResult> => {
-    if (!ctx.http?.authInfo?.scopes.includes(spec.scope)) {
+    const scopes = ctx.http?.authInfo?.scopes ?? [];
+    if (!scopes.includes(spec.scope)) {
       return refusal(
         `This connection was not granted the ${spec.scope} scope. Reconnect the connector in Claude and approve it again to add it.`
       );
     }
     try {
-      return toResult(await spec.read(args));
+      return toResult(await spec.read(args, { scopes }));
     } catch (error) {
       if (error instanceof Refused) return refusal(error.message);
       throw error;
@@ -344,6 +348,31 @@ export function registerTools(server: McpServer): void {
       const sport = args.sport ?? "cycling";
       return weeklyStats({ weeks: args.weeks ?? 8, sport: sport === "all" ? undefined : sport });
     },
+  });
+
+  reader(server, {
+    name: "rides_stats",
+    scope: "rides:read",
+    title: "Riding stats for a period",
+    description:
+      "Cycling totalled over a month, a year or all time, sliced by ride type and bike (the rider's stats page). " +
+      "`totals` and each slice: `rides`, `distanceMeters`, `movingSeconds`, `totalAscentMeters`, `days`. Rides in " +
+      "`leftOut` are marked `excludeFromStats` and never summed; a ride with cuts counts its riding only. `suspect` " +
+      "rides went over 30 mph, probably an unmarked drive: ask before quoting totals. `previousTotals` covers " +
+      "`comparison` (a month in progress is compared with the same days of the last). A ride's type is its bike's " +
+      "kind; without `garage:read` bike fields are null and types come from the device profile (`typesFrom`). " +
+      "`buckets` are a month's days or a year's months; `hrZones.seconds` is time per heart-rate zone.",
+    input: {
+      period: z
+        .string()
+        .regex(/^(\d{4}(-\d{2})?|all)$/)
+        .optional()
+        .describe('"YYYY-MM", "YYYY" or "all". Default the current month.'),
+      type: rideTypeKeySchema.optional().describe("Only rides of this type."),
+      bike: z.string().min(1).optional().describe('Only rides on this bike: an id from `garage_bikes`, or "untagged".'),
+    },
+    read: (args, grant) =>
+      loadRideStats(rideStatsQuerySchema.parse(args), todayISO(), { withGarage: grant.scopes.includes("garage:read") }),
   });
 
   // --- Lifting ---

@@ -264,13 +264,16 @@ stands. That is the only allowed logging → consumer call, and it stays fire-an
 ### The skill layer
 
 Each module's skill (`skills/manage-{module}/`) is a standalone Python-stdlib client over the
-token API — the agent's surface for that module. Skills follow the module boundary: one module,
+token API — the agent's surface for that module. That is moving to the claude.ai connector (the MCP
+surface, `docs/mcp.md`, epic #148): a skill that has moved keeps its playbook, names the
+connector's tools, and ships no client and no token. `manage-health` has moved; the rest follow. Skills follow the module boundary: one module,
 one skill, the module's own field names verbatim (no aliases, no per-skill renaming). A module's
 own skill may read a sibling module's API to inform writes **to its own module** (garage reading
 rides to attribute hours) — limit 3 still holds: it writes only its own module.
 
 **`manage-health` is the skill-layer interpretive module.** It composes the logging modules'
-token-API **read** endpoints into a unified daily/weekly view, under the limits above: read-only
+**reads** (the connector's read tools, which return what the token-API read routes return) into a
+unified daily/weekly view, under the limits above: read-only
 (writes stay in the per-module skills, which own the write prose — confidence, normalization,
 correction semantics), assemble-never-invent (every number is a module's own number under its own
 field name), and `gaps` as the only additive layer (nothing logged, nothing pending-interpreted).
