@@ -5,34 +5,23 @@ import { ft, hm, mdShort, mi, miTotal, mph, rideTitle, toFeet, toHours, toMiles 
 import { RidesTabs } from "@/components/rides/stats/RidesTabs";
 import { StackedBars, type BarBucket, type BarSeries } from "@/components/rides/stats/StackedBars";
 import { todayISO } from "@/lib/date";
-import { listBikes, tagsForActivities } from "@/lib/garage/repo";
-import { listRides } from "@/lib/rides/repo";
 import {
   RIDE_TYPES,
   PLAUSIBLE_MAX_SPEED_MPS,
-  bucketOf,
-  byStartHour,
-  byWeekday,
+  NO_TOTALS,
   change,
-  comparisonPeriod,
-  countedRides,
-  groupTotals,
-  hrZoneTotals,
   inProgress,
   isMetric,
   isRideType,
   metricValue,
   parsePeriod,
-  rideType,
   stepPeriod,
-  timeBuckets,
-  totals,
   type Metric,
   type Period,
   type RideType,
   type Totals,
 } from "@/lib/rides/stats";
-import type { RideView } from "@/lib/rides/types";
+import { loadRideStats } from "./load";
 
 export const dynamic = "force-dynamic";
 
@@ -50,20 +39,6 @@ type Search = {
   split?: string;
 };
 type Split = "type" | "bike";
-
-/** Every cycling ride (the history is small: the log reads it the same way). */
-async function allCyclingRides(): Promise<RideView[]> {
-  const out: RideView[] = [];
-  for (let offset = 0; ; offset += 500) {
-    const { items, count } = await listRides({
-      sport: "cycling",
-      limit: 500,
-      offset,
-    });
-    out.push(...items);
-    if (offset + 500 >= count) return out;
-  }
-}
 
 // --- display helpers ---
 
@@ -149,21 +124,17 @@ export default async function RideStatsPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const today = todayISO();
 
-  const all = await allCyclingRides();
-  const [tags, bikes] = await Promise.all([tagsForActivities(all.map((r) => r.id)), listBikes({ includeRetired: true })]);
-
-  // Bikes keep one color for good: slot by when each joined the garage, never by this period's rank.
-  const bikeOrder = [...bikes].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const bikeSlot = new Map(bikeOrder.map((b, i) => [b.id, i]));
-  const bikeName = new Map(bikes.map((b) => [b.id, b.name]));
-  const bikeOf = (r: RideView) => tags.get(r.id)?.bikeId ?? "untagged";
-
-  const firstRide = all.length ? all[all.length - 1].localDate : null;
-  const period = parsePeriod(sp.period, today, firstRide);
-  const type: RideType | undefined = isRideType(sp.type) ? sp.type : undefined;
-  const bike = sp.bike && (sp.bike === "untagged" || bikeName.has(sp.bike)) ? sp.bike : undefined;
+  // The view is built once, by the same function as GET /api/rides/stats (docs/ios-app.md §11), so
+  // the page and the app can't drift. The signed-in owner can read the garage, so bikes come along.
+  const view = await loadRideStats({ period: sp.period, type: isRideType(sp.type) ? sp.type : undefined, bike: sp.bike }, today, { withGarage: true });
+  const firstRide = view.logStartsOn;
+  const period: Period = parsePeriod(view.period.param, today, firstRide);
+  const type: RideType | undefined = view.slice.type ?? undefined;
+  const bike = view.slice.bike ?? undefined;
   const metric: Metric = isMetric(sp.metric) ? sp.metric : "distance";
   const split: Split = sp.split === "bike" ? "bike" : "type";
+  const bikeOrder = view.bikes ?? [];
+  const bikeName = new Map(bikeOrder.map((b) => [b.id, b.name]));
 
   const href = (over: Partial<Record<keyof Search, string | undefined>>) => {
     const next = {
@@ -180,106 +151,75 @@ export default async function RideStatsPage({ searchParams }: { searchParams: Pr
     return s ? `/rides/stats?${s}` : "/rides/stats";
   };
 
-  const sliced = (r: RideView) => (!type || rideType(r) === type) && (!bike || bikeOf(r) === bike);
-  const within = (from: string, to: string) => (r: RideView) => r.localDate >= from && r.localDate <= to;
-
-  const inPeriod = all.filter((r) => sliced(r) && within(period.from, period.to)(r));
-  const counted = countedRides(inPeriod);
-  const leftOut = inPeriod.filter((r) => r.excludeFromStats);
-  const suspect = counted.filter((r) => (r.maxSpeedMps ?? 0) > PLAUSIBLE_MAX_SPEED_MPS);
-  const now = totals(counted);
-
-  // Nothing to compare with before the log began; a comparison that starts before it says so.
-  const cmpRaw = comparisonPeriod(period, today);
-  const cmp = cmpRaw && firstRide && cmpRaw.to >= firstRide ? cmpRaw : null;
-  const before = cmp ? totals(countedRides(all.filter((r) => sliced(r) && within(cmp.from, cmp.to)(r)))) : null;
-  const cmpLabel = cmp ? `${comparisonLabel(period, cmp, today)}${cmp.from < firstRide! ? ` (log starts ${mdShort(firstRide!)})` : ""}` : null;
+  const now = view.totals;
+  const before = view.previousTotals;
+  const cmp = view.comparison;
+  const cmpLabel = cmp ? `${comparisonLabel(period, cmp, today)}${cmp.partial ? ` (log starts ${mdShort(firstRide!)})` : ""}` : null;
+  const leftOut = view.leftOut;
+  const suspect = view.suspect;
+  const countedRides = now.rides;
 
   // Series: ride types in their fixed order, or bikes by garage order (5th bike on folds into "other").
   type Series = BarSeries & { key: string };
-  const typeSeries: Series[] = RIDE_TYPES.map((t, i) => ({
-    key: t.key,
-    label: t.label,
-    color: t.key === "other" ? OTHER : `var(--series-${i + 1})`,
-  }));
-  const bikeKeyOf = (r: RideView) => {
-    const id = bikeOf(r);
-    return id !== "untagged" && (bikeSlot.get(id) ?? 99) < 4 ? id : "other";
-  };
+  const slotColor = (slot: number | null) => (slot == null ? OTHER : `var(--series-${slot})`);
+  const typeSeries: Series[] = view.types.map((t) => ({ key: t.key, label: t.label, color: slotColor(t.slot) }));
   const bikeSeries: Series[] = [
-    ...bikeOrder.slice(0, 4).map((b, i) => ({
-      key: b.id,
-      label: b.name,
-      color: `var(--series-${i + 1})`,
-    })),
-    {
-      key: "other",
-      label: bikeOrder.length > 4 ? "Other / untagged" : "Untagged",
-      color: OTHER,
-    },
+    ...bikeOrder.filter((b) => b.slot != null).map((b) => ({ key: b.id, label: b.name, color: slotColor(b.slot) })),
+    { key: "other", label: bikeOrder.length > 4 ? "Other / untagged" : "Untagged", color: OTHER },
   ];
-  const splitKey = split === "type" ? (r: RideView) => rideType(r) as string : bikeKeyOf;
-  const presentKeys = new Set(counted.map(splitKey));
-  const series = (split === "type" ? typeSeries : bikeSeries).filter((s) => presentKeys.has(s.key));
+  const byType = new Map(view.byType.map((r) => [r.key as string, r.totals]));
+  const byBike = new Map((view.byBike ?? []).map((r) => [r.key, r.totals]));
+  const present = split === "type" ? byType : byBike;
+  const series = (split === "type" ? typeSeries : bikeSeries).filter((s) => present.has(s.key));
 
   // Over time.
-  const buckets = timeBuckets(period);
-  const byBucket = new Map<string, RideView[]>();
-  for (const r of counted) {
-    const k = bucketOf(period, r.localDate);
-    byBucket.set(k, [...(byBucket.get(k) ?? []), r]);
-  }
-  const timeBars: BarBucket[] = buckets.map((b, i) => {
-    const rides = byBucket.get(b.key) ?? [];
-    const g = groupTotals(rides, splitKey);
-    const t = totals(rides);
+  const timeBars: BarBucket[] = view.buckets.map((b, i) => {
+    const g = new Map(Object.entries((split === "type" ? b.byType : b.byBike) ?? {}));
+    const t = [...Object.values(b.byType)].reduce<Totals>(
+      (a, x) => ({
+        rides: a.rides + x.rides,
+        distanceMeters: a.distanceMeters + x.distanceMeters,
+        movingSeconds: a.movingSeconds + x.movingSeconds,
+        totalAscentMeters: a.totalAscentMeters + x.totalAscentMeters,
+        days: a.days + x.days,
+      }),
+      { ...NO_TOTALS }
+    );
     const [y, m, d] = b.from.split("-").map(Number);
     const isMonth = period.kind === "month";
-    const showTick = isMonth ? d === 1 || d % 7 === 1 : buckets.length <= 12 || m === 1 || i === 0;
+    const count = view.buckets.length;
+    const showTick = isMonth ? d === 1 || d % 7 === 1 : count <= 12 || m === 1 || i === 0;
     return {
       label: isMonth ? `${WEEKDAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7]} ${mdShort(b.from)}` : `${MONTHS[m - 1]} ${y}`,
-      tick: showTick ? (isMonth ? String(d) : m === 1 && buckets.length > 12 ? `${MON3[0]} ${String(y).slice(2)}` : MON3[m - 1]) : undefined,
-      values: series.map((s) => chartValue(g.get(s.key) ?? totals([]), metric)),
-      display: series.map((s) => metricText(g.get(s.key) ?? totals([]), metric)),
+      tick: showTick ? (isMonth ? String(d) : m === 1 && count > 12 ? `${MON3[0]} ${String(y).slice(2)}` : MON3[m - 1]) : undefined,
+      values: series.map((s) => chartValue(g.get(s.key) ?? NO_TOTALS, metric)),
+      display: series.map((s) => metricText(g.get(s.key) ?? NO_TOTALS, metric)),
       total: metricText(t, metric),
-      note: rides.length && metric !== "rides" ? plural(rides.length, "ride") : undefined,
+      note: t.rides && metric !== "rides" ? plural(t.rides, "ride") : undefined,
       href: isMonth ? undefined : href({ period: b.key }),
     };
   });
 
-  // Breakdowns.
-  const breakdown = (list: Series[], keyOf: (r: RideView) => string, filterParam: "type" | "bike", filterValue: (key: string) => string | undefined) => {
-    const g = groupTotals(counted, keyOf);
+  // Breakdowns: biggest first by the chosen metric; each row keeps its entity's color whatever its rank.
+  const breakdown = (list: Series[], g: Map<string, Totals>, filterParam: "type" | "bike", filterValue: (key: string) => string | undefined) => {
     const top = Math.max(1, ...[...g.values()].map((t) => metricValue(t, metric)));
-    // Biggest first; each row keeps its entity's color whatever its rank.
     return list
       .filter((s) => g.has(s.key))
-      .map((s) => ({
-        ...s,
-        t: g.get(s.key)!,
-        share: metricValue(g.get(s.key)!, metric) / top,
-        filterParam,
-        filterValue: filterValue(s.key),
-      }))
+      .map((s) => ({ ...s, t: g.get(s.key)!, share: metricValue(g.get(s.key)!, metric) / top, filterParam, filterValue: filterValue(s.key) }))
       .sort((a, b) => b.share - a.share);
   };
-  const typeRows = breakdown(
-    typeSeries,
-    (r) => rideType(r),
-    "type",
-    (k) => k,
-  );
-  const bikeRows = breakdown(bikeSeries, bikeKeyOf, "bike", (k) => (k === "other" ? (bikeOrder.length > 4 ? undefined : "untagged") : k));
+  const typeRows = breakdown(typeSeries, byType, "type", (k) => k);
+  const bikeRows = breakdown(bikeSeries, byBike, "bike", (k) => (k === "other" ? (bikeOrder.length > 4 ? undefined : "untagged") : k));
 
   // When.
-  const weekday = byWeekday(counted);
-  const hours = byStartHour(counted);
+  const weekday = view.weekday;
+  const hours = view.startHour;
   const hourLabel = (h: number) => (h === 0 ? "12a" : h < 12 ? `${h}a` : h === 12 ? "12p" : `${h - 12}p`);
   const whenSeries: BarSeries[] = [{ label: "time", color: "var(--series-1)" }];
 
   // Heart rate: the watch's own zone histograms, summed. Labels use the newest ride's limits.
-  const zones = hrZoneTotals(counted);
-  const latestLimits = counted.find((r) => r.timeInHrZone?.hrZoneHighBoundary?.length === 6)?.timeInHrZone?.hrZoneHighBoundary;
+  const zones = view.hrZones;
+  const latestLimits = zones.latestLimits;
   const zoneSpread = zones.limits.length ? Math.max(...zones.limits.map((l) => l.max - l.min)) : 0;
   const zoneTotal = zones.seconds.reduce((a, s) => a + s, 0);
   const zoneBars: BarBucket[] = zones.seconds.map((s, i) => {
@@ -363,7 +303,7 @@ export default async function RideStatsPage({ searchParams }: { searchParams: Pr
 
   const prev = stepPeriod(period, -1);
   const next = stepPeriod(period, 1);
-  const nextIsFuture = next != null && parsePeriod(next, today, null).from > today;
+  const nextIsFuture = view.period.nextParam == null;
   const arrow = (to: string | null, glyph: string, disabled: boolean) =>
     to && !disabled ? (
       <Link
@@ -631,14 +571,14 @@ export default async function RideStatsPage({ searchParams }: { searchParams: Pr
       {/* slicers: ride type and bike */}
       <section className="ride-chips" style={{ gap: 6, paddingTop: 14, alignItems: "center" }}>
         {chip("all types", href({ type: undefined }), !type)}
-        {RIDE_TYPES.filter((t) => t.key !== "other" || all.some((r) => rideType(r) === "other")).map((t, i) =>
+        {RIDE_TYPES.filter((t) => t.key !== "other" || type === "other" || view.byType.some((r) => r.key === "other")).map((t, i) =>
           chip(t.label.toLowerCase(), href({ type: type === t.key ? undefined : t.key }), type === t.key, t.key === "other" ? OTHER : `var(--series-${i + 1})`),
         )}
       </section>
       <section className="ride-chips" style={{ gap: 6, paddingTop: 8, alignItems: "center" }}>
         {chip("all bikes", href({ bike: undefined }), !bike)}
-        {bikeOrder.map((b, i) => chip(b.name, href({ bike: bike === b.id ? undefined : b.id }), bike === b.id, i < 4 ? `var(--series-${i + 1})` : OTHER))}
-        {all.some((r) => !tags.has(r.id)) && chip("untagged", href({ bike: bike === "untagged" ? undefined : "untagged" }), bike === "untagged", OTHER)}
+        {bikeOrder.map((b) => chip(b.name, href({ bike: bike === b.id ? undefined : b.id }), bike === b.id, slotColor(b.slot)))}
+        {view.hasUntagged && chip("untagged", href({ bike: bike === "untagged" ? undefined : "untagged" }), bike === "untagged", OTHER)}
       </section>
 
       {/* headline totals */}
@@ -704,7 +644,7 @@ export default async function RideStatsPage({ searchParams }: { searchParams: Pr
         ))}
       </section>
 
-      {counted.length === 0 ? (
+      {countedRides === 0 ? (
         <div
           style={{
             border: "1px dashed var(--color-border)",
@@ -852,7 +792,7 @@ export default async function RideStatsPage({ searchParams }: { searchParams: Pr
                 <span key={r.id}>
                   {i > 0 && ", "}
                   <Link href={`/rides/${r.id}`} style={{ color: "var(--color-text)" }}>
-                    {rideTitle(r)}
+                    {rideTitle({ ...r, sport: "cycling" })}
                   </Link>
                 </span>
               ))}
@@ -865,7 +805,7 @@ export default async function RideStatsPage({ searchParams }: { searchParams: Pr
                 <span key={r.id}>
                   {i > 0 && ", "}
                   <Link href={`/rides/${r.id}`} style={{ color: "var(--color-warning)" }}>
-                    {rideTitle(r)} · {mph(r.maxSpeedMps!)} mph
+                    {rideTitle({ ...r, sport: "cycling" })} · {mph(r.maxSpeedMps!)} mph
                   </Link>
                 </span>
               ))}

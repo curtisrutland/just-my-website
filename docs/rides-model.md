@@ -279,9 +279,11 @@ a parser improvement back-fills history (e.g. if v1 skipped a field the SDK expo
   effort charts from the stream (power/HR/elevation over time), **the route map (v1)** —
   Leaflet + OSM tiles over the stream's lat/lon, simply absent for indoor rides — and inline
   `name`/`note` editing, plus the "leave out of totals" toggle. **Stats** (`/rides/stats`, added
-  2026-12-03): how much riding in a month, a year or all time, sliced by ride type (from
-  `subSport`: mountain, gravel, road = the generic `Bike` profile, BMX) and by bike (garage tags,
-  joined by the page as a surface), with the previous period for comparison (a period in progress
+  2026-12-03): how much riding in a month, a year or all time, sliced by ride type and by bike
+  (garage tags, joined by the page as a surface). **A ride's type is its bike's kind** (the
+  garage's `kind`: MTB, Gravel/Road, BMX; decided 2026-12-03): the watch profile says which
+  profile was picked, not which bike (Bike and GRAVEL are used interchangeably on the Checkpoint,
+  MTB on several bikes), so it is only the fallback for an untagged ride; with the previous period for comparison (a period in progress
   is compared with the same days of the one before), totals over time, time by weekday and start
   hour, and time in HR zones. Excluded rides are listed at the foot, never summed. Server
   components read via repo; server actions write via the shared ingest pipeline /

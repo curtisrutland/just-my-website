@@ -2427,4 +2427,312 @@ public enum Operations {
             }
         }
     }
+    /// Riding stats for a period, sliced by ride type and bike (the web /rides/stats view)
+    ///
+    /// Totals with the period before beside them, totals over time split by type and bike, breakdowns, time by weekday and start hour, and time in heart-rate zones. Cut-adjusted; rides marked excludeFromStats are listed in leftOut, never summed. Needs rides:read; the bike fields are garage data and come back only to a caller that also holds garage:read (null otherwise, and a bike slice is ignored). Device tokens: rides:read (+ garage:read).
+    ///
+    /// - Remark: HTTP `GET /api/rides/stats`.
+    /// - Remark: Generated from `#/paths//api/rides/stats/get`.
+    public enum GetApiRidesStats {
+        public static let id: Swift.String = "get/api/rides/stats"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/rides/stats/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// 'YYYY-MM', 'YYYY' or 'all'; default the current month (America/Chicago)
+                ///
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/query/period`.
+                public var period: Swift.String?
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/query/type`.
+                @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case mtb = "mtb"
+                    case gravelRoad = "gravel_road"
+                    case bmx = "bmx"
+                    case other = "other"
+                }
+                /// slice to one ride type: a ride's type is its bike's kind (the profile only when the ride has no bike, or without garage:read; see typesFrom)
+                ///
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/query/type`.
+                public var _type: Operations.GetApiRidesStats.Input.Query._TypePayload?
+                /// slice to one bike id, or 'untagged' (needs garage:read)
+                ///
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/query/bike`.
+                public var bike: Swift.String?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - period: 'YYYY-MM', 'YYYY' or 'all'; default the current month (America/Chicago)
+                ///   - _type: slice to one ride type: a ride's type is its bike's kind (the profile only when the ride has no bike, or without garage:read; see typesFrom)
+                ///   - bike: slice to one bike id, or 'untagged' (needs garage:read)
+                public init(
+                    period: Swift.String? = nil,
+                    _type: Operations.GetApiRidesStats.Input.Query._TypePayload? = nil,
+                    bike: Swift.String? = nil
+                ) {
+                    self.period = period
+                    self._type = _type
+                    self.bike = bike
+                }
+            }
+            public var query: Operations.GetApiRidesStats.Input.Query
+            /// - Remark: Generated from `#/paths/api/rides/stats/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetApiRidesStats.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetApiRidesStats.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetApiRidesStats.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.GetApiRidesStats.Input.Query = .init(),
+                headers: Operations.GetApiRidesStats.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.RideStats)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.RideStats {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetApiRidesStats.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetApiRidesStats.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Riding stats
+            ///
+            /// - Remark: Generated from `#/paths//api/rides/stats/get/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetApiRidesStats.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetApiRidesStats.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct BadRequest: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/400/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/400/content/application\/json`.
+                    case json(Components.Schemas._Error)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas._Error {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetApiRidesStats.Output.BadRequest.Body
+                /// Creates a new `BadRequest`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetApiRidesStats.Output.BadRequest.Body) {
+                    self.body = body
+                }
+            }
+            /// Validation or invalid JSON
+            ///
+            /// - Remark: Generated from `#/paths//api/rides/stats/get/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            case badRequest(Operations.GetApiRidesStats.Output.BadRequest)
+            /// The associated value of the enum case if `self` is `.badRequest`.
+            ///
+            /// - Throws: An error if `self` is not `.badRequest`.
+            /// - SeeAlso: `.badRequest`.
+            public var badRequest: Operations.GetApiRidesStats.Output.BadRequest {
+                get throws {
+                    switch self {
+                    case let .badRequest(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "badRequest",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Unauthorized: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/401/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/401/content/application\/json`.
+                    case json(Components.Schemas._Error)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas._Error {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetApiRidesStats.Output.Unauthorized.Body
+                /// Creates a new `Unauthorized`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetApiRidesStats.Output.Unauthorized.Body) {
+                    self.body = body
+                }
+            }
+            /// Missing/invalid token
+            ///
+            /// - Remark: Generated from `#/paths//api/rides/stats/get/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            case unauthorized(Operations.GetApiRidesStats.Output.Unauthorized)
+            /// The associated value of the enum case if `self` is `.unauthorized`.
+            ///
+            /// - Throws: An error if `self` is not `.unauthorized`.
+            /// - SeeAlso: `.unauthorized`.
+            public var unauthorized: Operations.GetApiRidesStats.Output.Unauthorized {
+                get throws {
+                    switch self {
+                    case let .unauthorized(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unauthorized",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct NotFound: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/404/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/rides/stats/GET/responses/404/content/application\/json`.
+                    case json(Components.Schemas._Error)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas._Error {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetApiRidesStats.Output.NotFound.Body
+                /// Creates a new `NotFound`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetApiRidesStats.Output.NotFound.Body) {
+                    self.body = body
+                }
+            }
+            /// Not found
+            ///
+            /// - Remark: Generated from `#/paths//api/rides/stats/get/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Operations.GetApiRidesStats.Output.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Operations.GetApiRidesStats.Output.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
 }

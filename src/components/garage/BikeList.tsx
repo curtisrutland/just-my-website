@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { BikeForm } from "@/app/(app)/garage/actions";
+import { BIKE_KIND_LABELS } from "@/lib/garage/schema";
 import type { BikeView } from "@/lib/garage/types";
 import { SectionLabel } from "@/components/settings/PairPhone";
 
@@ -106,6 +107,7 @@ function BikeCard({ bike, save, setRetired }: { bike: BikeView; save: Save; setR
       </div>
       <span style={{ fontFamily: mono, fontSize: 11.5, color: "var(--color-text-muted)" }}>
         {bike.modelYear} {bike.brand} {bike.model}
+        {bike.kind ? ` · ${BIKE_KIND_LABELS[bike.kind]}` : " · kind not set"}
         {bike.retiredOn ? ` · retired ${md(bike.retiredOn)}` : ""}
       </span>
       <span style={{ fontFamily: mono, fontSize: 13, color: "var(--color-text)", fontVariantNumeric: "tabular-nums" }}>
@@ -141,6 +143,7 @@ function BikeEditor({ bike, save, onDone }: { bike?: BikeView; save: Save; onDon
     modelYear: bike ? String(bike.modelYear) : String(new Date().getFullYear()),
     note: bike?.note ?? "",
     profiles: bike?.profiles.join(", ") ?? "",
+    kind: bike?.kind ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -163,6 +166,21 @@ function BikeEditor({ bike, save, onDone }: { bike?: BikeView; save: Save; onDon
         <Field label="model" value={form.model} onChange={set("model")} />
         <Field label="nickname" value={form.name} onChange={set("name")} placeholder={form.model || "defaults to the model"} />
       </div>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <span style={{ fontFamily: mono, fontSize: 9.5, letterSpacing: "0.12em", color: "var(--color-text-muted)" }}>KIND · GROUPS ITS RIDES IN THE STATS</span>
+        <select
+          value={form.kind}
+          onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value }))}
+          style={{ background: "var(--color-surface-raised)", border: "1px solid var(--color-border)", borderRadius: "var(--radius)", color: "var(--color-text)", fontFamily: mono, fontSize: 13, padding: "5px 6px", maxWidth: 220 }}
+        >
+          <option value="">not set</option>
+          {(Object.keys(BIKE_KIND_LABELS) as (keyof typeof BIKE_KIND_LABELS)[]).map((k) => (
+            <option key={k} value={k}>
+              {BIKE_KIND_LABELS[k]}
+            </option>
+          ))}
+        </select>
+      </label>
       <Field label="profiles" value={form.profiles} onChange={set("profiles")} placeholder="e.g. GRAVEL, Bike — rides on these profiles auto-tag to this bike" />
       <Field label="note" value={form.note} onChange={set("note")} />
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>

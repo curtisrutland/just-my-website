@@ -22,7 +22,9 @@ struct RidesView<Header: View>: View {
                     StatusBanner(failure: failure, loadedAt: weekly.loadedAt)
                 }
                 if let w = weekly.value {
-                    WeekCard(weeks: w.weeks)
+                    // The week card is the way into the stats (docs/ios-app.md §11).
+                    NavigationLink(value: StatsRoute()) { WeekCard(weeks: w.weeks) }
+                        .buttonStyle(.plain)
                 } else if weekly.failure == nil {
                     Card { VStack(alignment: .leading, spacing: 14) { SkeletonBlock(height: 34); SkeletonBlock(height: 60) } }
                 }
@@ -34,6 +36,13 @@ struct RidesView<Header: View>: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationDestination(for: RideSummary.self) { RideDetailView(summary: $0) }
+        .navigationDestination(for: StatsRoute.self) { _ in RideStatsView() }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink(value: StatsRoute()) { Image(systemName: "chart.bar") }
+                    .accessibilityLabel("Riding stats")
+            }
+        }
         .refreshable { await load() }
         .task { await load() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await load() } } }
@@ -46,6 +55,9 @@ struct RidesView<Header: View>: View {
         _ = await (a, b)
     }
 }
+
+/// Where the stats screen is pushed from (the week card, the toolbar).
+struct StatsRoute: Hashable {}
 
 /// The ride list, paged by 20 as it scrolls (the web page reads 200 at once; the API caps a page at 100).
 @Observable

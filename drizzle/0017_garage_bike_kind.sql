@@ -1,0 +1,1 @@
+ALTER TABLE "garage_bike" ADD COLUMN "kind" text;

@@ -27,10 +27,10 @@ const ride = (over: Record<string, unknown> = {}) => ({
 });
 
 describe("rideType", () => {
-  it("maps the device's sub-sport to the four ride types", () => {
-    expect(rideType({ subSport: "mountain" })).toBe("mountain");
-    expect(rideType({ subSport: "gravelCycling" })).toBe("gravel");
-    expect(rideType({ subSport: "generic" })).toBe("road");
+  it("falls back from the device's sub-sport to the three kinds (road and gravel are one)", () => {
+    expect(rideType({ subSport: "mountain" })).toBe("mtb");
+    expect(rideType({ subSport: "gravelCycling" })).toBe("gravel_road");
+    expect(rideType({ subSport: "generic" })).toBe("gravel_road");
     expect(rideType({ subSport: "bmx" })).toBe("bmx");
     expect(rideType({ subSport: null })).toBe("other");
     expect(rideType({ subSport: "indoor_cycling" })).toBe("other");
@@ -50,7 +50,7 @@ describe("totals", () => {
   it("groupTotals groups by whatever key the caller gives", () => {
     const g = groupTotals([ride(), ride({ subSport: "bmx" }), ride({ subSport: "bmx" })], rideType);
     expect(g.get("bmx")?.rides).toBe(2);
-    expect(g.get("mountain")?.rides).toBe(1);
+    expect(g.get("mtb")?.rides).toBe(1);
   });
 });
 

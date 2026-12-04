@@ -68,7 +68,8 @@ g.tag_of(ride_id)                                   # its tag, or None
 
 ```python
 g.list_bikes()                                      # active bikes; include_retired=True for all
-g.create_bike("Santa Cruz", "Hightower", 2027, profiles=["ENDURO"])   # nickname defaults to the model
+g.create_bike("Santa Cruz", "Hightower", 2027, profiles=["ENDURO"], kind="mtb")   # nickname defaults to the model
+g.update_bike("checkpoint", kind="gravel_road")     # mtb | gravel_road | bmx
 g.update_bike("neuron", name="The Neuron")
 g.update_bike("neuron", profiles=["NEURON"])        # replaces the set; a profile names at most one bike
 g.apply_rules()                                     # after a profile change: re-run every ride through the rules
@@ -79,6 +80,11 @@ g.update_bike("model c", retiredOn="2027-03-01")    # sold: its rules go, its ri
 case-insensitively. When Curtis sets up a new per-bike profile on his watch or Edge, add it to the
 bike and run `apply_rules()` so older rides on that profile get tagged. Removing a profile removes
 the rule tags it made; `manual` and `backfill` tags are never touched.
+
+**Kind** (`mtb`, `gravel_road`, `bmx`) is what a bike is, and it's what the riding stats group rides
+by: a ride's type is its bike's kind, never its watch profile (Curtis uses the Bike and GRAVEL
+profiles interchangeably on the Checkpoint, and MTB on several bikes). Ask which kind when adding a
+bike if it isn't obvious.
 
 `create_bike` isn't retried on a dropped connection: if it raises `WriteOutcomeUnknown`, call
 `list_bikes()` to see whether it landed before trying again.

@@ -1235,6 +1235,716 @@ extension Components {
                 case weeks
             }
         }
+        /// - Remark: Generated from `#/components/schemas/RideStats`.
+        public struct RideStats: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RideStats/period`.
+            public struct PeriodPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/kind`.
+                @frozen public enum KindPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case month = "month"
+                    case year = "year"
+                    case all = "all"
+                }
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/kind`.
+                public var kind: Components.Schemas.RideStats.PeriodPayload.KindPayload
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/param`.
+                public var param: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/from`.
+                public var from: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/to`.
+                public var to: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/inProgress`.
+                public var inProgress: Swift.Bool
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/previousParam`.
+                public var previousParam: Swift.String?
+                /// - Remark: Generated from `#/components/schemas/RideStats/period/nextParam`.
+                public var nextParam: Swift.String?
+                /// Creates a new `PeriodPayload`.
+                ///
+                /// - Parameters:
+                ///   - kind:
+                ///   - param:
+                ///   - from:
+                ///   - to:
+                ///   - inProgress:
+                ///   - previousParam:
+                ///   - nextParam:
+                public init(
+                    kind: Components.Schemas.RideStats.PeriodPayload.KindPayload,
+                    param: Swift.String,
+                    from: Swift.String,
+                    to: Swift.String,
+                    inProgress: Swift.Bool,
+                    previousParam: Swift.String? = nil,
+                    nextParam: Swift.String? = nil
+                ) {
+                    self.kind = kind
+                    self.param = param
+                    self.from = from
+                    self.to = to
+                    self.inProgress = inProgress
+                    self.previousParam = previousParam
+                    self.nextParam = nextParam
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case kind
+                    case param
+                    case from
+                    case to
+                    case inProgress
+                    case previousParam
+                    case nextParam
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/period`.
+            public var period: Components.Schemas.RideStats.PeriodPayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/logStartsOn`.
+            public var logStartsOn: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/RideStats/comparison`.
+            public struct ComparisonPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/comparison/from`.
+                public var from: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/comparison/to`.
+                public var to: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/comparison/partial`.
+                public var partial: Swift.Bool
+                /// Creates a new `ComparisonPayload`.
+                ///
+                /// - Parameters:
+                ///   - from:
+                ///   - to:
+                ///   - partial:
+                public init(
+                    from: Swift.String,
+                    to: Swift.String,
+                    partial: Swift.Bool
+                ) {
+                    self.from = from
+                    self.to = to
+                    self.partial = partial
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case from
+                    case to
+                    case partial
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/comparison`.
+            public var comparison: Components.Schemas.RideStats.ComparisonPayload?
+            /// - Remark: Generated from `#/components/schemas/RideStats/typesFrom`.
+            @frozen public enum TypesFromPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case bike = "bike"
+                case profile = "profile"
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/typesFrom`.
+            public var typesFrom: Components.Schemas.RideStats.TypesFromPayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/slice`.
+            public struct SlicePayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/slice/type`.
+                public struct _TypePayload: Codable, Hashable, Sendable {
+                    /// - Remark: Generated from `#/components/schemas/RideStats/slice/type/value1`.
+                    public var value1: Components.Schemas.RideTypeKey
+                    /// Creates a new `_TypePayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - value1:
+                    public init(value1: Components.Schemas.RideTypeKey) {
+                        self.value1 = value1
+                    }
+                    public init(from decoder: any Swift.Decoder) throws {
+                        self.value1 = try decoder.decodeFromSingleValueContainer()
+                    }
+                    public func encode(to encoder: any Swift.Encoder) throws {
+                        try encoder.encodeToSingleValueContainer(self.value1)
+                    }
+                }
+                /// - Remark: Generated from `#/components/schemas/RideStats/slice/type`.
+                public var _type: Components.Schemas.RideStats.SlicePayload._TypePayload?
+                /// - Remark: Generated from `#/components/schemas/RideStats/slice/bike`.
+                public var bike: Swift.String?
+                /// - Remark: Generated from `#/components/schemas/RideStats/slice/bikeIgnored`.
+                public var bikeIgnored: Swift.Bool
+                /// Creates a new `SlicePayload`.
+                ///
+                /// - Parameters:
+                ///   - _type:
+                ///   - bike:
+                ///   - bikeIgnored:
+                public init(
+                    _type: Components.Schemas.RideStats.SlicePayload._TypePayload? = nil,
+                    bike: Swift.String? = nil,
+                    bikeIgnored: Swift.Bool
+                ) {
+                    self._type = _type
+                    self.bike = bike
+                    self.bikeIgnored = bikeIgnored
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case _type = "type"
+                    case bike
+                    case bikeIgnored
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/slice`.
+            public var slice: Components.Schemas.RideStats.SlicePayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/totals`.
+            public var totals: Components.Schemas.StatsTotals
+            /// - Remark: Generated from `#/components/schemas/RideStats/previousTotals`.
+            public struct PreviousTotalsPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/previousTotals/value1`.
+                public var value1: Components.Schemas.StatsTotals
+                /// Creates a new `PreviousTotalsPayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                public init(value1: Components.Schemas.StatsTotals) {
+                    self.value1 = value1
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    self.value1 = try .init(from: decoder)
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try self.value1.encode(to: encoder)
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/previousTotals`.
+            public var previousTotals: Components.Schemas.RideStats.PreviousTotalsPayload?
+            /// - Remark: Generated from `#/components/schemas/RideStats/TypesPayload`.
+            public struct TypesPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/TypesPayload/key`.
+                public var key: Components.Schemas.RideTypeKey
+                /// - Remark: Generated from `#/components/schemas/RideStats/TypesPayload/label`.
+                public var label: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/TypesPayload/slot`.
+                public var slot: Swift.Int?
+                /// Creates a new `TypesPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - key:
+                ///   - label:
+                ///   - slot:
+                public init(
+                    key: Components.Schemas.RideTypeKey,
+                    label: Swift.String,
+                    slot: Swift.Int? = nil
+                ) {
+                    self.key = key
+                    self.label = label
+                    self.slot = slot
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case key
+                    case label
+                    case slot
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/types`.
+            public typealias TypesPayload = [Components.Schemas.RideStats.TypesPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/types`.
+            public var types: Components.Schemas.RideStats.TypesPayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/BikesPayload`.
+            public struct BikesPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/BikesPayload/id`.
+                public var id: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/BikesPayload/name`.
+                public var name: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/BikesPayload/slot`.
+                public var slot: Swift.Int?
+                /// - Remark: Generated from `#/components/schemas/RideStats/BikesPayload/retired`.
+                public var retired: Swift.Bool
+                /// Creates a new `BikesPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - name:
+                ///   - slot:
+                ///   - retired:
+                public init(
+                    id: Swift.String,
+                    name: Swift.String,
+                    slot: Swift.Int? = nil,
+                    retired: Swift.Bool
+                ) {
+                    self.id = id
+                    self.name = name
+                    self.slot = slot
+                    self.retired = retired
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case id
+                    case name
+                    case slot
+                    case retired
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/bikes`.
+            public typealias BikesPayload = [Components.Schemas.RideStats.BikesPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/bikes`.
+            public var bikes: Components.Schemas.RideStats.BikesPayload?
+            /// - Remark: Generated from `#/components/schemas/RideStats/hasUntagged`.
+            public var hasUntagged: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload`.
+            public struct BucketsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload/key`.
+                public var key: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload/from`.
+                public var from: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload/to`.
+                public var to: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload/byType`.
+                public struct ByTypePayload: Codable, Hashable, Sendable {
+                    /// A container of undocumented properties.
+                    public var additionalProperties: [String: Components.Schemas.StatsTotals]
+                    /// Creates a new `ByTypePayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - additionalProperties: A container of undocumented properties.
+                    public init(additionalProperties: [String: Components.Schemas.StatsTotals] = .init()) {
+                        self.additionalProperties = additionalProperties
+                    }
+                    public init(from decoder: any Swift.Decoder) throws {
+                        additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                    }
+                    public func encode(to encoder: any Swift.Encoder) throws {
+                        try encoder.encodeAdditionalProperties(additionalProperties)
+                    }
+                }
+                /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload/byType`.
+                public var byType: Components.Schemas.RideStats.BucketsPayloadPayload.ByTypePayload
+                /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload/byBike`.
+                public struct ByBikePayload: Codable, Hashable, Sendable {
+                    /// A container of undocumented properties.
+                    public var additionalProperties: [String: Components.Schemas.StatsTotals]
+                    /// Creates a new `ByBikePayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - additionalProperties: A container of undocumented properties.
+                    public init(additionalProperties: [String: Components.Schemas.StatsTotals] = .init()) {
+                        self.additionalProperties = additionalProperties
+                    }
+                    public init(from decoder: any Swift.Decoder) throws {
+                        additionalProperties = try decoder.decodeAdditionalProperties(knownKeys: [])
+                    }
+                    public func encode(to encoder: any Swift.Encoder) throws {
+                        try encoder.encodeAdditionalProperties(additionalProperties)
+                    }
+                }
+                /// - Remark: Generated from `#/components/schemas/RideStats/BucketsPayload/byBike`.
+                public var byBike: Components.Schemas.RideStats.BucketsPayloadPayload.ByBikePayload?
+                /// Creates a new `BucketsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - key:
+                ///   - from:
+                ///   - to:
+                ///   - byType:
+                ///   - byBike:
+                public init(
+                    key: Swift.String,
+                    from: Swift.String,
+                    to: Swift.String,
+                    byType: Components.Schemas.RideStats.BucketsPayloadPayload.ByTypePayload,
+                    byBike: Components.Schemas.RideStats.BucketsPayloadPayload.ByBikePayload? = nil
+                ) {
+                    self.key = key
+                    self.from = from
+                    self.to = to
+                    self.byType = byType
+                    self.byBike = byBike
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case key
+                    case from
+                    case to
+                    case byType
+                    case byBike
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/buckets`.
+            public typealias BucketsPayload = [Components.Schemas.RideStats.BucketsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/buckets`.
+            public var buckets: Components.Schemas.RideStats.BucketsPayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/ByTypePayload`.
+            public struct ByTypePayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/ByTypePayload/key`.
+                public var key: Components.Schemas.RideTypeKey
+                /// - Remark: Generated from `#/components/schemas/RideStats/ByTypePayload/totals`.
+                public var totals: Components.Schemas.StatsTotals
+                /// Creates a new `ByTypePayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - key:
+                ///   - totals:
+                public init(
+                    key: Components.Schemas.RideTypeKey,
+                    totals: Components.Schemas.StatsTotals
+                ) {
+                    self.key = key
+                    self.totals = totals
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case key
+                    case totals
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/byType`.
+            public typealias ByTypePayload = [Components.Schemas.RideStats.ByTypePayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/byType`.
+            public var byType: Components.Schemas.RideStats.ByTypePayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/ByBikePayload`.
+            public struct ByBikePayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/ByBikePayload/key`.
+                public var key: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/ByBikePayload/totals`.
+                public var totals: Components.Schemas.StatsTotals
+                /// Creates a new `ByBikePayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - key:
+                ///   - totals:
+                public init(
+                    key: Swift.String,
+                    totals: Components.Schemas.StatsTotals
+                ) {
+                    self.key = key
+                    self.totals = totals
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case key
+                    case totals
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/byBike`.
+            public typealias ByBikePayload = [Components.Schemas.RideStats.ByBikePayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/byBike`.
+            public var byBike: Components.Schemas.RideStats.ByBikePayload?
+            /// - Remark: Generated from `#/components/schemas/RideStats/WeekdayPayload`.
+            public struct WeekdayPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/WeekdayPayload/rides`.
+                public var rides: Swift.Int
+                /// - Remark: Generated from `#/components/schemas/RideStats/WeekdayPayload/movingSeconds`.
+                public var movingSeconds: Swift.Double
+                /// Creates a new `WeekdayPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - rides:
+                ///   - movingSeconds:
+                public init(
+                    rides: Swift.Int,
+                    movingSeconds: Swift.Double
+                ) {
+                    self.rides = rides
+                    self.movingSeconds = movingSeconds
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case rides
+                    case movingSeconds
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/weekday`.
+            public typealias WeekdayPayload = [Components.Schemas.RideStats.WeekdayPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/weekday`.
+            public var weekday: Components.Schemas.RideStats.WeekdayPayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/StartHourPayload`.
+            public struct StartHourPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/StartHourPayload/rides`.
+                public var rides: Swift.Int
+                /// - Remark: Generated from `#/components/schemas/RideStats/StartHourPayload/movingSeconds`.
+                public var movingSeconds: Swift.Double
+                /// Creates a new `StartHourPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - rides:
+                ///   - movingSeconds:
+                public init(
+                    rides: Swift.Int,
+                    movingSeconds: Swift.Double
+                ) {
+                    self.rides = rides
+                    self.movingSeconds = movingSeconds
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case rides
+                    case movingSeconds
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/startHour`.
+            public typealias StartHourPayload = [Components.Schemas.RideStats.StartHourPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/startHour`.
+            public var startHour: Components.Schemas.RideStats.StartHourPayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/hrZones`.
+            public struct HrZonesPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/seconds`.
+                public var seconds: [Swift.Double]
+                /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/LimitsPayload`.
+                public struct LimitsPayloadPayload: Codable, Hashable, Sendable {
+                    /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/LimitsPayload/min`.
+                    public var min: Swift.Double
+                    /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/LimitsPayload/max`.
+                    public var max: Swift.Double
+                    /// Creates a new `LimitsPayloadPayload`.
+                    ///
+                    /// - Parameters:
+                    ///   - min:
+                    ///   - max:
+                    public init(
+                        min: Swift.Double,
+                        max: Swift.Double
+                    ) {
+                        self.min = min
+                        self.max = max
+                    }
+                    public enum CodingKeys: String, CodingKey {
+                        case min
+                        case max
+                    }
+                }
+                /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/limits`.
+                public typealias LimitsPayload = [Components.Schemas.RideStats.HrZonesPayload.LimitsPayloadPayload]
+                /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/limits`.
+                public var limits: Components.Schemas.RideStats.HrZonesPayload.LimitsPayload
+                /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/latestLimits`.
+                public var latestLimits: [Swift.Double]?
+                /// - Remark: Generated from `#/components/schemas/RideStats/hrZones/rides`.
+                public var rides: Swift.Int
+                /// Creates a new `HrZonesPayload`.
+                ///
+                /// - Parameters:
+                ///   - seconds:
+                ///   - limits:
+                ///   - latestLimits:
+                ///   - rides:
+                public init(
+                    seconds: [Swift.Double],
+                    limits: Components.Schemas.RideStats.HrZonesPayload.LimitsPayload,
+                    latestLimits: [Swift.Double]? = nil,
+                    rides: Swift.Int
+                ) {
+                    self.seconds = seconds
+                    self.limits = limits
+                    self.latestLimits = latestLimits
+                    self.rides = rides
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case seconds
+                    case limits
+                    case latestLimits
+                    case rides
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/hrZones`.
+            public var hrZones: Components.Schemas.RideStats.HrZonesPayload
+            /// - Remark: Generated from `#/components/schemas/RideStats/leftOut`.
+            public var leftOut: [Components.Schemas.StatsRideRef]
+            /// - Remark: Generated from `#/components/schemas/RideStats/SuspectPayload`.
+            public struct SuspectPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideStats/SuspectPayload/id`.
+                public var id: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/SuspectPayload/localDate`.
+                public var localDate: Swift.String
+                /// - Remark: Generated from `#/components/schemas/RideStats/SuspectPayload/name`.
+                public var name: Swift.String?
+                /// - Remark: Generated from `#/components/schemas/RideStats/SuspectPayload/sportProfileName`.
+                public var sportProfileName: Swift.String?
+                /// - Remark: Generated from `#/components/schemas/RideStats/SuspectPayload/maxSpeedMps`.
+                public var maxSpeedMps: Swift.Double
+                /// Creates a new `SuspectPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - localDate:
+                ///   - name:
+                ///   - sportProfileName:
+                ///   - maxSpeedMps:
+                public init(
+                    id: Swift.String,
+                    localDate: Swift.String,
+                    name: Swift.String? = nil,
+                    sportProfileName: Swift.String? = nil,
+                    maxSpeedMps: Swift.Double
+                ) {
+                    self.id = id
+                    self.localDate = localDate
+                    self.name = name
+                    self.sportProfileName = sportProfileName
+                    self.maxSpeedMps = maxSpeedMps
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case id
+                    case localDate
+                    case name
+                    case sportProfileName
+                    case maxSpeedMps
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/suspect`.
+            public typealias SuspectPayload = [Components.Schemas.RideStats.SuspectPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideStats/suspect`.
+            public var suspect: Components.Schemas.RideStats.SuspectPayload
+            /// Creates a new `RideStats`.
+            ///
+            /// - Parameters:
+            ///   - period:
+            ///   - logStartsOn:
+            ///   - comparison:
+            ///   - typesFrom:
+            ///   - slice:
+            ///   - totals:
+            ///   - previousTotals:
+            ///   - types:
+            ///   - bikes:
+            ///   - hasUntagged:
+            ///   - buckets:
+            ///   - byType:
+            ///   - byBike:
+            ///   - weekday:
+            ///   - startHour:
+            ///   - hrZones:
+            ///   - leftOut:
+            ///   - suspect:
+            public init(
+                period: Components.Schemas.RideStats.PeriodPayload,
+                logStartsOn: Swift.String? = nil,
+                comparison: Components.Schemas.RideStats.ComparisonPayload? = nil,
+                typesFrom: Components.Schemas.RideStats.TypesFromPayload,
+                slice: Components.Schemas.RideStats.SlicePayload,
+                totals: Components.Schemas.StatsTotals,
+                previousTotals: Components.Schemas.RideStats.PreviousTotalsPayload? = nil,
+                types: Components.Schemas.RideStats.TypesPayload,
+                bikes: Components.Schemas.RideStats.BikesPayload? = nil,
+                hasUntagged: Swift.Bool? = nil,
+                buckets: Components.Schemas.RideStats.BucketsPayload,
+                byType: Components.Schemas.RideStats.ByTypePayload,
+                byBike: Components.Schemas.RideStats.ByBikePayload? = nil,
+                weekday: Components.Schemas.RideStats.WeekdayPayload,
+                startHour: Components.Schemas.RideStats.StartHourPayload,
+                hrZones: Components.Schemas.RideStats.HrZonesPayload,
+                leftOut: [Components.Schemas.StatsRideRef],
+                suspect: Components.Schemas.RideStats.SuspectPayload
+            ) {
+                self.period = period
+                self.logStartsOn = logStartsOn
+                self.comparison = comparison
+                self.typesFrom = typesFrom
+                self.slice = slice
+                self.totals = totals
+                self.previousTotals = previousTotals
+                self.types = types
+                self.bikes = bikes
+                self.hasUntagged = hasUntagged
+                self.buckets = buckets
+                self.byType = byType
+                self.byBike = byBike
+                self.weekday = weekday
+                self.startHour = startHour
+                self.hrZones = hrZones
+                self.leftOut = leftOut
+                self.suspect = suspect
+            }
+            public enum CodingKeys: String, CodingKey {
+                case period
+                case logStartsOn
+                case comparison
+                case typesFrom
+                case slice
+                case totals
+                case previousTotals
+                case types
+                case bikes
+                case hasUntagged
+                case buckets
+                case byType
+                case byBike
+                case weekday
+                case startHour
+                case hrZones
+                case leftOut
+                case suspect
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/StatsTotals`.
+        public struct StatsTotals: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StatsTotals/rides`.
+            public var rides: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/StatsTotals/distanceMeters`.
+            public var distanceMeters: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/StatsTotals/movingSeconds`.
+            public var movingSeconds: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/StatsTotals/totalAscentMeters`.
+            public var totalAscentMeters: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/StatsTotals/days`.
+            public var days: Swift.Int
+            /// Creates a new `StatsTotals`.
+            ///
+            /// - Parameters:
+            ///   - rides:
+            ///   - distanceMeters:
+            ///   - movingSeconds:
+            ///   - totalAscentMeters:
+            ///   - days:
+            public init(
+                rides: Swift.Int,
+                distanceMeters: Swift.Double,
+                movingSeconds: Swift.Double,
+                totalAscentMeters: Swift.Double,
+                days: Swift.Int
+            ) {
+                self.rides = rides
+                self.distanceMeters = distanceMeters
+                self.movingSeconds = movingSeconds
+                self.totalAscentMeters = totalAscentMeters
+                self.days = days
+            }
+            public enum CodingKeys: String, CodingKey {
+                case rides
+                case distanceMeters
+                case movingSeconds
+                case totalAscentMeters
+                case days
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/StatsRideRef`.
+        public struct StatsRideRef: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StatsRideRef/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/StatsRideRef/localDate`.
+            public var localDate: Swift.String
+            /// - Remark: Generated from `#/components/schemas/StatsRideRef/name`.
+            public var name: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/StatsRideRef/sportProfileName`.
+            public var sportProfileName: Swift.String?
+            /// Creates a new `StatsRideRef`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - localDate:
+            ///   - name:
+            ///   - sportProfileName:
+            public init(
+                id: Swift.String,
+                localDate: Swift.String,
+                name: Swift.String? = nil,
+                sportProfileName: Swift.String? = nil
+            ) {
+                self.id = id
+                self.localDate = localDate
+                self.name = name
+                self.sportProfileName = sportProfileName
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case localDate
+                case name
+                case sportProfileName
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RideTypeKey`.
+        @frozen public enum RideTypeKey: String, Codable, Hashable, Sendable, CaseIterable {
+            case mtb = "mtb"
+            case gravelRoad = "gravel_road"
+            case bmx = "bmx"
+            case other = "other"
+        }
         /// - Remark: Generated from `#/components/schemas/IngestResult`.
         public struct IngestResult: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/IngestResult/value1`.

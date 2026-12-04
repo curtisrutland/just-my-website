@@ -23,6 +23,7 @@ import { GET as liftingLift } from "@/app/api/lifting/lifts/[templateId]/route";
 import { GET as liftingSession, PATCH as liftingSessionPatch } from "@/app/api/lifting/sessions/[id]/route";
 import { GET as rides } from "@/app/api/rides/route";
 import { GET as ridesWeekly } from "@/app/api/rides/weekly/route";
+import { GET as ridesStats } from "@/app/api/rides/stats/route";
 import { GET as ride, PATCH as ridePatch } from "@/app/api/rides/[id]/route";
 import { GET as rideFit } from "@/app/api/rides/[id]/fit/route";
 import { GET as vitalsList } from "@/app/api/vitals/route";
@@ -139,6 +140,7 @@ describe("the iOS allowlist — a phone token on module routes", () => {
       ["lifting sessions", liftingSessions(req(raw, "/api/lifting/sessions"))],
       ["rides", rides(req(raw, "/api/rides"))],
       ["rides weekly", ridesWeekly(req(raw, "/api/rides/weekly"))],
+      ["rides stats", ridesStats(req(raw, "/api/rides/stats?period=2026-11"))],
       ["vitals list", vitalsList(req(raw, "/api/vitals"))],
       ["vitals summary", vitalsSummary(req(raw, "/api/vitals/summary"))],
       ["shopping list", shoppingList(req(raw, "/api/shopping/list"))],
@@ -205,6 +207,46 @@ describe("the iOS allowlist — a phone token on module routes", () => {
     await revokeDeviceToken(id);
     expect((await weightRollup(req(raw, "/api/weight/rollup"))).status).toBe(401);
     expect((await shoppingList(req(raw, "/api/shopping/list"))).status).toBe(401);
+  });
+});
+
+describe("riding stats: the bike fields need garage:read (ios-app.md §11)", () => {
+  type Stats = { bikes: unknown[] | null; byBike: unknown[] | null; slice: { bike: string | null; bikeIgnored: boolean }; totals: { rides: number } };
+  const stats = async (token: string, query = "period=2026-11") => {
+    const res = await ridesStats(req(token, `/api/rides/stats?${query}`));
+    return { status: res.status, body: (await res.json()) as Stats };
+  };
+
+  it("a phone holding garage:read gets the bikes", async () => {
+    const { raw } = await phone();
+    const { status, body } = await stats(raw);
+    expect(status).toBe(200);
+    expect(Array.isArray(body.bikes)).toBe(true);
+    expect(Array.isArray(body.byBike)).toBe(true);
+  });
+
+  it("a token with rides:read but not garage:read gets the ride-type view, every bike field null, a bike slice ignored", async () => {
+    const { raw } = await createDeviceToken({ name: "test-scope rides only", scopes: PHONE_SCOPES.filter((s) => s !== "garage:read") });
+    const whole = await stats(raw);
+    expect(whole.status).toBe(200);
+    expect(whole.body.bikes).toBeNull();
+    expect(whole.body.byBike).toBeNull();
+    const sliced = await stats(raw, "period=2026-11&bike=untagged");
+    expect(sliced.body.slice).toEqual(expect.objectContaining({ bike: null, bikeIgnored: true }));
+    expect(sliced.body.totals.rides).toBe(whole.body.totals.rides);
+  });
+
+  it("garage:read alone is not enough: the route is a rides read", async () => {
+    const { raw } = await createDeviceToken({ name: "test-scope garage only", scopes: ["garage:read"] });
+    expect((await ridesStats(req(raw, "/api/rides/stats"))).status).toBe(401);
+  });
+
+  it("the env tokens hold every scope, so they get the bikes", async () => {
+    expect(Array.isArray((await stats(agent)).body.bikes)).toBe(true);
+  });
+
+  it("refuses an unknown ride type (400)", async () => {
+    expect((await ridesStats(req(agent, "/api/rides/stats?type=unicycle"))).status).toBe(400);
   });
 });
 

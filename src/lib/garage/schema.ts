@@ -15,6 +15,16 @@ export const profileSchema = z.string().trim().min(1).max(40);
 
 const year = z.number().int().min(1900).max(2100);
 
+/**
+ * What kind of bike it is. The riding stats group rides by their bike's kind (docs/ios-app.md §11):
+ * MTB, Gravel/Road (one category: the watch profile can't tell road from gravel on one bike), BMX.
+ */
+export const bikeKindSchema = z.enum(["mtb", "gravel_road", "bmx"]);
+export type BikeKind = z.infer<typeof bikeKindSchema>;
+
+/** How each kind reads on a screen. */
+export const BIKE_KIND_LABELS: Record<BikeKind, string> = { mtb: "MTB", gravel_road: "Gravel/Road", bmx: "BMX" };
+
 export const bikeCreateSchema = z
   .object({
     // The nickname. Optional on create: it defaults to the model name.
@@ -24,6 +34,7 @@ export const bikeCreateSchema = z
     modelYear: year,
     note: z.string().trim().min(1).nullable().optional(),
     profiles: z.array(profileSchema).max(20).optional(),
+    kind: bikeKindSchema.nullable().optional(),
   })
   .strict();
 
@@ -113,6 +124,8 @@ export const bikeViewSchema = z.object({
   modelYear: z.number().int(),
   note: z.string().nullable(),
   retiredOn: calendarDate.nullable(),
+  /** mtb | gravel_road | bmx, or null when not set. The stats group rides by it. */
+  kind: bikeKindSchema.nullable(),
   profiles: z.array(z.string()),
   rides: z.number().int(),
   movingSeconds: z.number(),
