@@ -4,8 +4,8 @@ description: >-
   Read Curtis's daily body measurements in justmy.website (sleep, resting heart rate, HRV, blood
   oxygen, respiration, steps — collected off his Garmin watch). Use whenever Curtis asks how he
   slept, how his resting heart rate or HRV is trending, whether he's recovering, or wants daily
-  health context alongside training or eating. Read-only: these numbers come off a wrist, and this
-  skill deliberately cannot write them.
+  health context alongside training or eating. Reads through the justmy.website connector.
+  Read-only: these numbers come off a wrist, and this skill deliberately cannot write them.
 ---
 
 # manage-vitals
@@ -30,25 +30,38 @@ So: **never reconstruct a readiness score, a recovery grade, or a "you should tr
 verdict from these numbers.** Report what was measured and how it's trending. If Curtis wants a
 judgment, he'll make it — and he has more context than the numbers do.
 
-## Setup
+Nothing types a measurement in, from anywhere: the only writer is the daemon, because a
+hand-entered HRV would be a fiction.
 
-```python
-from client import VitalsClient, hm
-v = VitalsClient()   # base URL + Curtis's agent token are baked in
-```
+## Where the data comes from: the justmy.website connector
 
-Dropped connections are retried for you (a `jmw: retry …` line on stderr is that working). If a call
-still fails after three tries it raises `TransportError`: say it didn't go through; running it again is safe.
+Every read goes through the **justmy.website connector** in claude.ai: its tools are named
+`vitals_summary` and `vitals_days`, plus `vitals_reprocess` and `remove` for the rare correction
+(claude.ai may show them with a prefix). This skill has no code to run and needs no network access
+of its own.
+
+- **If those tools aren't available**, the connector is off or disconnected in this chat. Say so and
+  ask Curtis to turn it on (or reconnect it under Settings → Connectors). Never answer from memory or
+  guess a number.
+- **A tool that says "not granted the … scope"** means the connection predates that permission
+  (`vitals:read`, or `vitals:write` for a correction): Curtis reconnects the connector and approves
+  it again.
+- **If a call fails without a result**, it is safe to make it once more — every call here reads, or
+  re-derives the same day, or hides an already-hidden one. If it still fails, say it didn't go
+  through.
+- Each tool's description says its units. Trust the description over this file.
+
+Dates are `YYYY-MM-DD` in Curtis's local timezone (America/Chicago). **Today** is `day.date` in
+`macros_day` called with no date, the same anchor manage-health uses — never a date from the
+conversation or a clock of your own. You only need it when Curtis names a day relative to today
+("last night", "Tuesday"); the main read anchors itself on the latest day with data.
 
 ## The main read
 
-```python
-s = v.summary(window=30)     # open with this when asked "how am I doing"
-s["restingHeartRate"]        # {"current", "currentAvg", "deltaPerWeek", "series"}
-s["hrvLastNightMs"]
-s["sleepTotalSeconds"]
-s["gaps"]
-```
+Open with `vitals_summary` (`window` in days, default 30; `end` defaults to the latest day with
+data) when asked "how am I doing". It returns `from` and `to` (the window's days), three trends —
+`restingHeartRate`, `hrvLastNightMs`, `sleepTotalSeconds`, each `{current, currentAvg, deltaPerWeek,
+series}` — and `gaps`.
 
 **Lead with `currentAvg` and `deltaPerWeek`, not `current`.** A single night's HRV or a single
 morning's resting HR is noise — the same lesson the weight module encodes by leading with the
@@ -58,19 +71,30 @@ rolling average. A one-day move is not a trend and should not be reported as one
 verdict: "resting HR is averaging 46, down about a beat from last week" — **not** "your recovery is
 improving."
 
+If `to` is earlier than today, the latest days haven't synced yet: say the numbers run through `to`.
+
 ## Reading days
 
-```python
-days = v.list_days(limit=14)["items"]
-day = v.get_day("2026-08-24")
-```
+| To… | Call |
+|---|---|
+| read one day | `vitals_days` with `date` — the day, or "Not found" = no row for that day |
+| read a run of days | `vitals_days` with no `date` — a page, newest first, optionally between `from` and `to` (`limit` default 20, max 100, e.g. `limit: 14` for two weeks; `offset`) |
 
-**`None` means NOT MEASURED — never render it as 0.** The watch comes off, a night goes
+Each day carries every measurement under `measuredOn`: `sleepTotalSeconds`, `sleepDeepSeconds`,
+`sleepLightSeconds`, `sleepRemSeconds`, `sleepAwakeSeconds`, `napSeconds`, `sleepStartAt`,
+`sleepEndAt`, `sleepSpo2Avg`, `sleepSpo2Low`, `sleepRespirationAvg`, `hrvLastNightMs`,
+`hrvLastNight5MinHighMs`, `restingHeartRate`, `minHeartRate`, `maxHeartRate`, `spo2Avg`, `spo2Low`,
+`respirationWakingAvg`, `respirationLow`, `respirationHigh`, `steps`, `floorsAscended`,
+`intensityMinutesModerate`, `intensityMinutesVigorous`. `sleepStartAt` / `sleepEndAt` say which
+night a day's sleep is.
+
+**`null` means NOT MEASURED — never render it as 0.** The watch comes off, a night goes
 unrecorded, a device doesn't sync. "No sleep data for Tuesday" is the honest sentence; "0 hours of
 sleep" is a lie the data never told.
 
-Durations are **seconds** (`hm()` renders "6h 16m"), HRV is **milliseconds**, SpO₂ is a percent,
-respiration is breaths/min.
+Durations are **seconds**, HRV is **milliseconds**, SpO₂ is a percent, respiration is breaths/min.
+Say a duration as hours and minutes, **truncated** to the whole minute: 22,560 s is "6h 16m"
+(minutes in two digits after the hours, "6h 05m"), and under an hour just minutes ("48m"). A `null` duration stays "not measured".
 
 ### Sleep stages need a caveat when you cite them
 
@@ -83,21 +107,22 @@ smoothed over, so don't "fix" it in prose.
 
 ## Gaps are facts, not failures
 
-`summary()["gaps"]` distinguishes `"no_row"` (nothing was ever pushed for that day) from
-`"no_measurements"` (a record exists but nothing was recorded). Report either as a plain observation.
-Never frame a gap as a lapse, a broken streak, or a compliance percentage — Curtis is not being
-graded on wearing a watch.
+`gaps` in `vitals_summary` lists `{date, reason}`, and the reason distinguishes `"no_row"` (nothing
+was ever pushed for that day) from `"no_measurements"` (a record exists but nothing was recorded).
+Report either as a plain observation. Never frame a gap as a lapse, a broken streak, or a compliance
+percentage — Curtis is not being graded on wearing a watch.
 
 ## Corrections
 
 There is **no way to edit a measurement**, on purpose. If a day looks wrong:
 
-```python
-v.reprocess("2026-08-24")   # re-derive the day from the stored raw Garmin payload
-v.soft_delete("2026-08-24") # a genuinely junk day; the daemon can re-push it
-```
+| To… | Call |
+|---|---|
+| re-derive the day from the stored raw Garmin payload | `vitals_reprocess` with `date` — returns the rebuilt day, or "Not found" if no payload is stored |
+| hide a genuinely junk day (the daemon can re-push it) | `remove` with `kind: "vitals_day"` and the **date** as `id` — a soft delete |
 
-`reprocess` is for when the parser has been fixed — not for changing a number you don't like.
+`vitals_reprocess` is for when the parser has been fixed — not for changing a number you don't like.
+`remove` is the one tool claude.ai treats as destructive, so it may ask Curtis to approve the call.
 
 ## The other health skills
 

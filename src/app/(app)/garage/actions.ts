@@ -4,11 +4,9 @@ import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import * as z from "zod";
 import { todayISO } from "@/lib/date";
-import { attribute, createBike, createRideTag, GarageError, patchBike, patchRideTag, softDeleteRideTag, tagsForActivities } from "@/lib/garage/repo";
-import { bikeCreateSchema, bikePatchSchema, rideTagPatchSchema } from "@/lib/garage/schema";
-import type { AttributeResult } from "@/lib/garage/types";
-import { getRide, listRides } from "@/lib/rides/repo";
-import { rideFacts } from "./facts";
+import { createBike, GarageError, patchBike } from "@/lib/garage/repo";
+import { bikeCreateSchema, bikePatchSchema } from "@/lib/garage/schema";
+import { applyBikeRules, tagRide } from "@/lib/surfaces/garage-tagging";
 
 /**
  * Garage web write paths (CONVENTIONS §1): `schema.parse → repo`, the same as the token API. The
@@ -52,7 +50,7 @@ export async function saveBikeAction(id: string | null, form: BikeForm): Promise
     };
     if (id) await patchBike(id, bikePatchSchema.parse(fields));
     else await createBike(bikeCreateSchema.parse(fields));
-    await sweep();
+    await applyBikeRules();
   } catch (e) {
     return { error: message(e) };
   }
@@ -76,16 +74,7 @@ export async function setRetiredAction(id: string, retired: boolean): Promise<{ 
 export async function tagRideAction(activityId: string, bikeId: string): Promise<{ error?: string }> {
   await requireUser();
   try {
-    const existing = (await tagsForActivities([activityId])).get(activityId);
-    if (!bikeId) {
-      if (existing) await softDeleteRideTag(existing.id);
-    } else if (existing) {
-      if (existing.bikeId !== bikeId) await patchRideTag(existing.id, rideTagPatchSchema.parse({ bikeId }));
-    } else {
-      const ride = await getRide(activityId);
-      if (!ride) return { error: "Ride not found" };
-      await createRideTag({ ...rideFacts(ride), bikeId });
-    }
+    if ((await tagRide(activityId, bikeId || null)) === "no-ride") return { error: "Ride not found" };
   } catch (e) {
     return { error: message(e) };
   }
@@ -93,21 +82,10 @@ export async function tagRideAction(activityId: string, bikeId: string): Promise
   return {};
 }
 
-/** Every ride (oldest pages included), as facts for the rules. */
-async function sweep(): Promise<AttributeResult> {
-  const facts = [];
-  for (let offset = 0; ; offset += 200) {
-    const { items, count } = await listRides({ limit: 200, offset });
-    facts.push(...items.map(rideFacts));
-    if (offset + 200 >= count) break;
-  }
-  return facts.length ? attribute(facts) : { tagged: [], unchanged: [], unmatched: [] };
-}
-
 /** "Apply rules": run every ride through the profile rules. Hand tags are never touched. */
 export async function applyRulesAction(): Promise<{ tagged: number }> {
   await requireUser();
-  const result = await sweep();
+  const result = await applyBikeRules();
   refresh();
   return { tagged: result.tagged.length };
 }

@@ -10,13 +10,15 @@ import { createHash, timingSafeEqual } from "node:crypto";
  */
 
 /**
- * What an MCP grant can hold: read scopes, one per module, and nothing else. Writes are not offered.
- * The names match the module scopes of the device tokens where those exist (`macros:read`, …), so a
- * scope means the same thing on every surface; `garage:read` exists only here. A grant holds the
- * scopes it was approved with: adding one here reaches an existing connection only when it is
- * reconnected and approved again.
+ * What an MCP grant can hold: a read and a write scope per module (`docs/mcp.md` §2). The read names
+ * match the module scopes of the device tokens where those exist (`macros:read`, …), so a scope
+ * means the same thing on every surface; `garage:read` and every `:write` scope exist only here. A
+ * write scope lets the connector's save and remove tools change that module, through the API's own
+ * write path; removing is always a soft delete, and nothing can hard-delete (`docs/mcp-writes-spec.md`).
+ * A grant holds the scopes it was approved with: adding one here reaches an existing connection only
+ * when it is reconnected and approved again.
  */
-export const MCP_SCOPES = [
+export const MCP_READ_SCOPES = [
   "macros:read",
   "weight:read",
   "rides:read",
@@ -25,7 +27,19 @@ export const MCP_SCOPES = [
   "shopping:read",
   "garage:read",
 ] as const;
+export const MCP_WRITE_SCOPES = [
+  "macros:write",
+  "weight:write",
+  "rides:write",
+  "lifting:write",
+  "vitals:write",
+  "shopping:write",
+  "garage:write",
+] as const;
+export const MCP_SCOPES = [...MCP_READ_SCOPES, ...MCP_WRITE_SCOPES] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
+export type McpWriteScope = (typeof MCP_WRITE_SCOPES)[number];
+export const isWriteScope = (scope: string): scope is McpWriteScope => (MCP_WRITE_SCOPES as readonly string[]).includes(scope);
 
 export const SCOPE_LABELS: Record<McpScope, string> = {
   "macros:read": "Read your food log: entries, daily totals and targets, your food catalog and batches",
@@ -35,6 +49,13 @@ export const SCOPE_LABELS: Record<McpScope, string> = {
   "vitals:read": "Read your daily watch measurements: sleep, heart rate, HRV, steps",
   "shopping:read": "Read your shopping list",
   "garage:read": "Read your bikes and which bike each ride was on",
+  "macros:write": "Log, correct and remove food entries; add and change foods, batches and targets",
+  "weight:write": "Log, correct and remove weigh-ins",
+  "rides:write": "Name and annotate rides, cut or leave them out of stats, and remove a ride",
+  "lifting:write": "Write a session's interpretation, set your training goal, pull from Hevy, remove a session",
+  "vitals:write": "Re-read a day's watch measurements from its file, or remove a day",
+  "shopping:write": "Add, change, check off and remove shopping items",
+  "garage:write": "Add and change bikes, put rides on bikes, and apply your bike rules",
 };
 
 export const OAUTH_PATHS = {
@@ -92,7 +113,8 @@ export function isAllowedRedirect(uri: string, opts: { production?: boolean } = 
 /**
  * The scopes a request ends up with. Anything this server doesn't offer is dropped (Claude may add
  * `offline_access`; a refresh token is issued regardless). Asking for nothing, or for nothing we
- * offer, means the default: every read scope. The consent page shows the result before approval.
+ * offer, means the default: every scope, read and write. The consent page lists every one before
+ * approval, writes included.
  */
 export function grantedScopes(requested: string | undefined): McpScope[] {
   const asked = new Set((requested ?? "").split(/\s+/).filter(Boolean));

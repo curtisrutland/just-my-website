@@ -1,4 +1,4 @@
-import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { addDays, todayISO } from "@/lib/date";
 import { paginated } from "@/lib/http/pagination";
@@ -21,12 +21,15 @@ import { loadRideStats } from "@/lib/surfaces/ride-stats";
 import { searchFoods } from "@/lib/usda/client";
 import { getDay as getVitalsDay, getRollup as getVitalsRollup, listDays as listVitalsDays, toView as vitalsView } from "@/lib/vitals/repo";
 import { getEntryByDay, getRollup as getWeightRollup, listEntries as listWeightEntries } from "@/lib/weight/repo";
-import type { McpScope } from "./oauth";
+import { date, id, instant, NOT_FOUND, page, PAGE, paged, paging, reader, Refused } from "./tool-kit";
+import { registerWriteTools } from "./writes";
+
+export { MAX_RESULT_CHARS, NOT_FOUND, Refused, toResult } from "./tool-kit";
 
 /**
- * The MCP surface's tools (`docs/mcp.md` §4). A surface, not a module: every tool calls a module's
- * own repo read function and returns the same JSON the token API route for that read returns, with
- * the same field names. Read-only — there is no write tool, and no scope that would allow one.
+ * The MCP surface's read tools (`docs/mcp.md` §4). A surface, not a module: every tool calls a
+ * module's own repo read function and returns the same JSON the token API route for that read
+ * returns, with the same field names. The write tools are in `writes.ts` (§4b), registered last.
  *
  * Where the API has a list route and a get-by-id route, one tool serves both: an `id` (or a single
  * `date`) returns that one thing, in the shape the get route returns; without it, the tool returns
@@ -35,102 +38,6 @@ import type { McpScope } from "./oauth";
  * Descriptions state what a reader can't guess from the field names: units, what is and isn't
  * summed, how to read a raw shape. How to ACT on the data belongs in the skills, not here.
  */
-
-type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
-
-const refusal = (text: string): ToolResult => ({ isError: true, content: [{ type: "text", text }] });
-
-/** Thrown by a tool's reader to refuse a request it can't serve, with a message for the caller. */
-export class Refused extends Error {}
-
-/** Returned by a tool's reader when the thing asked for doesn't exist. */
-export const NOT_FOUND = Symbol("not found");
-
-/** claude.ai cuts a tool result off at about 150,000 characters; refuse clearly a little before that. */
-export const MAX_RESULT_CHARS = 140_000;
-
-export function toResult(data: unknown): ToolResult {
-  if (data === NOT_FOUND) return refusal("Not found: nothing matches that id or date.");
-  const text = JSON.stringify(data);
-  if (text.length > MAX_RESULT_CHARS) {
-    return refusal(`The result is too large to return (${text.length} characters). Ask for less: a smaller limit, a shorter range, or no stream.`);
-  }
-  return { content: [{ type: "text", text }] };
-}
-
-type ToolSpec<Shape extends z.ZodRawShape> = {
-  name: string;
-  scope: McpScope;
-  title: string;
-  description: string;
-  input: Shape;
-  /** True when the tool reaches a service outside this platform. */
-  openWorld?: boolean;
-  /** `grant.scopes` lets a read include another module's data only when the grant may see it. */
-  read: (args: z.infer<z.ZodObject<Shape>>, grant: { scopes: string[] }) => Promise<unknown>;
-};
-
-/**
- * Register one read tool. The scope check lives here so no tool can forget it: `/mcp` has already
- * refused a request without a live grant; this decides whether THIS grant may run THIS tool.
- */
-function reader<Shape extends z.ZodRawShape>(server: McpServer, spec: ToolSpec<Shape>): void {
-  const run = async (args: z.infer<z.ZodObject<Shape>>, ctx: ServerContext): Promise<ToolResult> => {
-    const scopes = ctx.http?.authInfo?.scopes ?? [];
-    if (!scopes.includes(spec.scope)) {
-      return refusal(
-        `This connection was not granted the ${spec.scope} scope. Reconnect the connector in Claude and approve it again to add it.`
-      );
-    }
-    try {
-      return toResult(await spec.read(args, { scopes }));
-    } catch (error) {
-      if (error instanceof Refused) return refusal(error.message);
-      throw error;
-    }
-  };
-  server.registerTool(
-    spec.name,
-    {
-      title: spec.title,
-      description: spec.description,
-      inputSchema: z.object(spec.input),
-      annotations: { readOnlyHint: true, openWorldHint: spec.openWorld ?? false },
-    },
-    // The SDK types the callback from the schema it is handed; through this generic wrapper that
-    // inference can't see the shape, so the (identical) type is asserted once here.
-    run as never
-  );
-}
-
-/**
- * Dates and ids are validated here by refinement, not by `z.iso.date()` / `z.uuid()`: those put a
- * 200-character regular expression into the tool's published schema for every field, and the whole
- * tool list is sent with every conversation. A `format` hint tells the reader the same thing.
- */
-const date = z
-  .string()
-  .refine((value) => z.iso.date().safeParse(value).success, { error: "must be a YYYY-MM-DD calendar date" })
-  .meta({ format: "date" });
-const id = z
-  .string()
-  .refine((value) => z.uuid().safeParse(value).success, { error: "must be an id (a UUID) from another tool's result" })
-  .meta({ format: "uuid" });
-/** An ISO date or datetime, as the lifting routes take it. */
-const instant = z.string().refine((value) => !Number.isNaN(Date.parse(value)), { error: "must be an ISO date or datetime" });
-const page = {
-  limit: z.number().int().min(1).max(100).optional().describe("Items per page. Default 20."),
-  offset: z.number().int().min(0).max(1_000_000).optional().describe("Items to skip. Default 0."),
-};
-const paging = (args: { limit?: number; offset?: number }) => ({ limit: args.limit ?? 20, offset: args.offset ?? 0 });
-const PAGE = "The answer is a page: `items`, plus `count` (all matches), `limit` and `offset`.";
-
-/** A list read wrapped in the API's pagination envelope (CONVENTIONS §4). */
-async function paged<T>(args: { limit?: number; offset?: number }, list: (p: { limit: number; offset: number }) => Promise<{ items: T[]; count: number }>) {
-  const p = paging(args);
-  const { items, count } = await list(p);
-  return paginated(items, count, p.limit, p.offset);
-}
 
 const MACROS_SPAN_DAYS = 366;
 
@@ -558,4 +465,6 @@ export function registerTools(server: McpServer): void {
     },
     read: ({ limit, offset, ...query }) => paged({ limit, offset }, (p) => listRideTags(query, p)),
   });
+
+  registerWriteTools(server);
 }

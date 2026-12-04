@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
-import { rideFacts } from "@/app/(app)/garage/facts";
-import { attribute } from "@/lib/garage/repo";
+import { refreshRideTag } from "@/lib/surfaces/garage-tagging";
 import { requireBearer, requirePrimary, requireScope } from "@/lib/auth/tokens";
 import { errorResponse, notFound, parseJson } from "@/lib/http/errors";
 import { noContent, ok } from "@/lib/http/responses";
@@ -46,13 +45,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     throw e;
   }
   if (!ride) return notFound("Ride not found");
-  if (parsed.data.excludeFromStats !== undefined || parsed.data.cuts !== undefined) {
-    try {
-      await attribute([rideFacts(ride)]);
-    } catch (e) {
-      console.error("garage refresh after ride update failed", e);
-    }
-  }
+  if (parsed.data.excludeFromStats !== undefined || parsed.data.cuts !== undefined) await refreshRideTag(ride);
   return ok(ride);
 }
 

@@ -4,8 +4,8 @@ description: >-
   Read and interpret Curtis's lifting sessions in justmy.website (the training journal over Hevy).
   Use whenever Curtis asks you to read/interpret his workouts, catch up on un-interpreted sessions,
   classify a session's focus, review a lift's progression, pull recent workouts from Hevy, or state
-  and update his overall training goals. This is the interpretation layer — you write the read; the
-  sets/reps/weights are Hevy's and read-only.
+  and update his overall training goals. Works through the justmy.website connector. This is the
+  interpretation layer — you write the read; the sets/reps/weights are Hevy's and read-only.
 ---
 
 # manage-lifting
@@ -16,23 +16,29 @@ facts. Your job is the **annotation**: read a session and write the `interpretat
 where the training is going) and a `focus` tag. The emotional throughline is **progress — is he
 getting better?** This is general strength & fitness (not bodybuilding, not a max sheet, not rehab).
 
-## Requirements
-- **No install needed.** `client.py` uses only the Python standard library.
-- **Network egress:** the skill talks to **`https://justmy.website`** — that host must be reachable.
-- **Dropped connections are retried for you.** A `jmw: retry …` line on stderr is that working. If a call
-  still fails after three tries it raises `TransportError`: tell Curtis it didn't go through; running it
-  again later is safe.
+## Where the data comes from: the justmy.website connector
 
-## Setup
+Every read and write goes through the **justmy.website connector** in claude.ai: its tools are
+named `lifting_sessions`, `lifting_goal`, `lifting_session_save` and so on (claude.ai may show them
+with a prefix). This skill has no code to run and needs no network access of its own.
 
-```python
-from client import LiftingClient, kg_to_lb
-lf = LiftingClient()   # base URL + Curtis's agent token are baked in
-```
+- **If those tools aren't available**, the connector is off or disconnected in this chat. Say so and
+  ask Curtis to turn it on (or reconnect it under Settings → Connectors). Never answer from memory or
+  guess a number.
+- **A tool that says "not granted the … scope"** means the connection predates that module or its
+  writes: Curtis reconnects the connector and approves it again.
+- **A write that comes back "Not saved: …"** was refused, and the reason follows: fix it or tell
+  Curtis, never report it as done.
+- Each tool's description says its units and what it sums. Trust the description over this file.
 
-**Weights are canonical KILOGRAMS in every field (`weightKg`, `e1rmKg`, `tonnageKg`, PR `value`).
-Curtis logs and thinks in whole POUNDS.** Reason and write in lb — `kg_to_lb(kg)` gives the whole
-pound value. Never put a raw kg number or a decimal in an interpretation.
+Dates are `YYYY-MM-DD` in Curtis's local timezone (America/Chicago). **Today** is `day.date` in
+`macros_day` called with no date: anchor "yesterday's lift" and "this week" on that, never on the
+conversation or a clock of your own. A session's `startedAt` is a UTC instant: convert it to
+America/Chicago before saying which day it was (an evening lift is the next day in UTC).
+
+**Weights are canonical KILOGRAMS in every field (`weightKg`, `e1rmKg`, `tonnageKg`, `topSetKg`, PR
+`value`). Curtis logs and thinks in whole POUNDS.** Reason and write in lb: `kg × 2.2046`, rounded
+to the whole pound. Never put a raw kg number or a decimal in an interpretation.
 
 ## Read the goal first — always
 
@@ -43,59 +49,52 @@ is *stalling* under "get the press moving" and *exactly right* under "hold press
 shoulder settles"; a tonnage drop is a *regression* in a build block and *the plan working* in a
 deload.
 
-```python
-goal = lf.get_goal()      # {"id", "effectiveFrom", "statement"} or None
-```
+`lifting_goal` returns the goal in force today (`{id, effectiveFrom, statement}`), or on a date with
+`on`, or null when none was set by then.
 
 You rarely need that call in the normal loop — **the goal rides along on the reads you already make**:
 
-- `list_sessions` / `list_uninterpreted` → `["goal"]` on the envelope, beside `["items"]` (today's goal).
-- `get_session(id)` → `["goal"]`, the goal in force **on that session's date** — an old session is
-  judged against the goal that actually applied then, not today's.
+- `lifting_sessions` without `id` → `goal` on the page, beside `items` (today's goal).
+- `lifting_sessions` with `id` → `goal`, the goal in force **on that session's date** — an old
+  session is judged against the goal that actually applied then, not today's.
 
-Either can be `None` (no goal set yet). When it is, say so rather than inventing a frame — and tell
+Either can be null (no goal set yet). When it is, say so rather than inventing a frame — and tell
 Curtis a goal would sharpen the reads.
 
-**Writing the goal.** `lf.set_goal("...")` records it in **Curtis's words**, when *he* says the goal
-has changed. It upserts on `effective_from` (default today): restating today's rewords it, a new day
-supersedes and keeps the old one in history (`lf.list_goals()`). Do NOT author a goal for him, and do
-not fold your own read into it — the goal is his statement of intent; the interpretation is yours.
+**Writing the goal.** `lifting_goal_set` with `statement` records it in **Curtis's words**, when
+*he* says the goal has changed. It upserts on `effectiveFrom` (default today): restating today's
+rewords it, a new day supersedes and keeps the old one in history (`lifting_goal` with
+`history: true`). Do NOT author a goal for him, and do not fold your own read into it — the goal is
+his statement of intent; the interpretation is yours.
 
 ## The loop: read the queue → read a session → write the interpretation
 
-```python
-queue = lf.list_uninterpreted()          # sessions with no read yet (interpreted=false)
-queue["goal"]                            # ← the current goal, on the envelope. Read it.
-for s in queue["items"]:
-    print(s["startedAt"][:10], s["title"], s["derived"]["prs"])
-```
+**The queue** is `lifting_sessions` with `interpreted: false`: sessions with no read yet, newest
+first. Read its `goal` (the current goal, on the page). For each item, note the date (`startedAt`,
+in Chicago), `title` and `derived.prs`. A page holds 20 by default (`limit` up to 100); when `count`
+is more than you got, page on with `offset`.
 
-Pick a session and read it in FULL before interpreting:
+Pick a session and read it in FULL before interpreting — `lifting_sessions` with its `id`:
 
-```python
-d = lf.get_session(session_id)
-d["goal"]                         # ← the goal in force ON THIS SESSION'S DATE — the frame (or None)
-d["annotation"]["sessionNotes"]   # ← READ THIS FIRST — Curtis's context (see "Honesty" below)
-d["derived"]                      # tonnageKg, workingSets, totalReps, topE1rmKg, durationMin, prs[]
-d["exercises"]                    # each: title, exerciseTemplateId, e1rmKg, e1rmUnreliable, sets[]
-```
+- `goal` — the goal in force ON THIS SESSION'S DATE: the frame (or null)
+- `annotation.sessionNotes` — **READ THIS FIRST**: Curtis's context (see "Honesty" below)
+- `derived` — `tonnageKg`, `workingSets`, `totalReps`, `topE1rmKg`, `durationMin`, `prs`
+- `exercises` — each with `title`, `exerciseTemplateId`, `e1rmKg`, `e1rmUnreliable`, `notes`, `sets`
 
 Write the read **against the goal**: say whether the session served it, and where the block sits
 relative to it. Don't restate the goal back at him — use it as the yardstick, not the content.
 
-Write the read (and, usually, the focus tag) in one call:
+Write the read (and, usually, the focus tag) in one call: `lifting_session_save` with the session's
+`id`, `interpretation`, and `focus` (one of `push`, `pull`, `upper`, `lower`, `full`, `accessory`,
+`other`). For example, an `interpretation` of "A quiet accessory day — light dumbbell and cable
+work, clean 10s throughout. The pallof press edged a small PR, so anti-rotation strength is trending
+up. Hold the loads here; let form stay crisp before adding weight." with `focus: "upper"`. It
+returns the full session.
 
-```python
-lf.interpret(session_id,
-    interpretation="A quiet accessory day — light dumbbell and cable work, clean 10s throughout. "
-                   "The pallof press edged a small PR, so anti-rotation strength is trending up. "
-                   "Hold the loads here; let form stay crisp before adding weight.",
-    focus="upper")   # one of: push pull upper lower full accessory other
-```
-
-`interpret` writes **only** your fields (`interpretation`, `focus`) — latest-wins, overwrite freely
-on re-analysis. It raises on an unknown `focus`. **Do NOT write `session_notes` or `quality`** — those
-are Curtis's (he sets them in the web); this client deliberately can't.
+Write **only** your fields (`interpretation`, `focus`) — latest-wins, overwrite freely on
+re-analysis. An unknown `focus` is refused. **Do NOT write `sessionNotes` or `quality`** — those are
+Curtis's (he sets them in the web). The tool accepts them, so the restraint is yours: never send
+them.
 
 ## Honesty — read the notes, quote the numbers
 
@@ -114,43 +113,43 @@ Let the notes override the raw reading:
 - A **debut** movement shows no PR even at a high number (it's just setting its baseline).
 
 **Quote Hevy's numbers — never a remembered figure.** The module's signature is *the numbers are
-Hevy's*. Every e1RM / tonnage / top-set in your prose must come from `derived` or
-`get_lift()["points"]`, not from memory or an eyeballed estimate — reason and write in lb (`kg_to_lb`),
-but the source number is Hevy's. A prose figure that doesn't trace to the computed value is an
-integrity leak, even when directionally right.
+Hevy's*. Every e1RM / tonnage / top-set in your prose must come from `derived` or the `points` of
+`lifting_lift`, not from memory or an eyeballed estimate — reason and write in lb (`kg × 2.2046`,
+whole), but the source number is Hevy's. A prose figure that doesn't trace to the computed value is
+an integrity leak, even when directionally right.
 
-**Cite `topSetKg` vs `e1rmKg` deliberately.** `get_lift()["points"]` carries both. When you cite a
+**Cite `topSetKg` vs `e1rmKg` deliberately.** `lifting_lift`'s `points` carry both. When you cite a
 number, pick the one that carries the claim: cite **`topSetKg`** for "what he actually lifted" (the
 heaviest working load), and **`e1rmKg`** for strength *trajectory* across sessions (it normalizes
 rep-count differences). On a session of straight same-rep sets the two move together and either reads
 fine; when rep ranges vary across sessions, trust `e1rmKg` for the trend and don't read a lower top
 set as a regression.
 
-**Whole-lb rounding can hide small progress.** `kg_to_lb` gives whole pounds, so a real e1RM creep
-under ~1 kg can round to the same lb and read as "flat." For trajectory, compare the underlying
-`e1rmKg` across `get_lift()["points"]`; you may note a sub-pound gain in words ("up a touch, under a
-pound") — just never print raw kg or a decimal in the prose.
+**Whole-lb rounding can hide small progress.** Whole pounds mean a real e1RM creep under ~1 kg can
+round to the same lb and read as "flat." For trajectory, compare the underlying `e1rmKg` across
+`lifting_lift`'s `points`; you may note a sub-pound gain in words ("up a touch, under a pound") —
+just never print raw kg or a decimal in the prose.
 
 ## Reading the data (real shapes)
 
-- **List reads are wrapped; single reads are NOT.** The list calls return a paginated wrapper —
-  `list_sessions` / `list_uninterpreted` → `{"items": [...], "limit", "offset", "count"}` (iterate
-  `["items"]`). The single-resource calls return the object **directly, with no `items`**:
-  - `get_session(id)` → the session dict itself (`["exercises"]`, `["derived"]`, `["annotation"]`, …).
-  - `get_lift(template_id)` → `{"templateId", "title", "points": [...]}`; each point is
-    `{"sessionId", "startedAt", "e1rmKg", "topSetKg"}` (kg; `e1rmKg` is null for bodyweight lifts).
-    Read `["points"]` — there is no `["items"]` here.
-
-  ```python
-  p = lf.get_lift(template_id)
-  [kg_to_lb(pt["e1rmKg"]) for pt in p["points"]]   # e1RM per session, oldest → newest (lb)
-  ```
+- **List reads are wrapped; single reads are NOT.** `lifting_sessions` without `id` returns a page —
+  `{items, count, limit, offset, goal}` (iterate `items`). The single reads return the object
+  **directly, with no `items`**:
+  - `lifting_sessions` with `id` → the session itself (`exercises`, `derived`, `annotation`, `goal`, …).
+  - `lifting_lift` with `templateId` (an exercise's `exerciseTemplateId`) →
+    `{templateId, title, points}`; each point is `{sessionId, startedAt, e1rmKg, topSetKg}`, oldest →
+    newest (kg; `e1rmKg` is null for bodyweight lifts). Read `points` — there is no `items` here.
+    Converting each point's `e1rmKg` to lb gives the e1RM per session in Curtis's units.
+- **Other filters.** `lifting_sessions` also takes `focus` and a `startedAt` range: `from`/`to`, an
+  ISO date or datetime, where a bare date means midnight UTC (so `to` a bare date leaves that day
+  out). For a Chicago day, widen the range by a day each side and keep the sessions whose Chicago
+  date matches.
 - **PRs.** `derived.prs` lists PR *flags* — a lift that beats both its top weight and its best e1RM
   produces two entries (`kind: "weight"` and `"e1rm"`). Count **distinct lifts** for "how many PRs".
   In the sets, `pr: true` marks the set that achieved it.
 - **Not everything is a barbell.** `weightKg` is **null** for a true bodyweight move (read `reps`),
   and may be **`0`** for a movement logged with no added load (a weighted hyperextension done
-  bodyweight) — read `0` as bodyweight, not a real zero. `epley()` returns null in both cases, so
+  bodyweight) — read `0` as bodyweight, not a real zero. The e1RM formula skips both cases, so
   `e1rmKg` is null and no spurious "0 lb" appears. A **timed/cardio** set has only `durationSeconds`
   (or `distanceMeters`), no weight/reps (`e1rmKg` null there too). `rpe` is always null.
   `e1rmUnreliable: true` means the best set was high-rep (>12) — treat that e1RM as soft.
@@ -162,13 +161,15 @@ pound") — just never print raw kg or a decimal in the prose.
 
 ## Catch up from Hevy
 
-```python
-lf.pull()            # ingest recent workouts (recover a missed webhook); idempotent
-lf.pull(pages=50)    # a deeper sweep / initial backfill
-```
+`lifting_pull` ingests recent workouts (recovers a missed webhook) and is safe to repeat: `pages` of
+Hevy's history to scan, newest first — default 1, at most 50 for a deeper sweep (it stops at the
+last page of history). It returns `scanned`, `ingested` and `pages`.
 
-New workouts normally arrive by webhook; `pull()` is the manual recovery lever. After a pull, the new
-sessions show up in `list_uninterpreted()` for you to read.
+New workouts normally arrive by webhook; `lifting_pull` is the manual recovery lever. After a pull,
+the new sessions show up in the queue (`lifting_sessions` with `interpreted: false`) for you to read.
+
+A session that shouldn't be in the journal (a duplicate, a test) is hidden with `remove`,
+`kind: "lifting_session"` and its `id` — only on Curtis's word. It's a soft delete, never an erase.
 
 ## The other health skills
 
@@ -176,7 +177,7 @@ A session doesn't happen in a vacuum. Context for an interpretation often lives 
 siblings:
 
 - **manage-rides** — the riding record. Whenever the goal statement points at the bike (read
-  `get_goal()` — it often does), a heavy riding week is training context: why a lift was flat,
+  the goal — it often does), a heavy riding week is training context: why a lift was flat,
   why a lighter session makes sense. Check it before reading a low-energy session as regression.
 - **manage-macros / manage-weight** — fueling and body weight. A sustained deficit or a moving
   weight trend is context for stalled numbers, and bodyweight movements read differently as the

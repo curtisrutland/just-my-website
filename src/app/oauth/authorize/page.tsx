@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { originFrom } from "@/lib/auth/pairing";
-import { AUTHORIZE_FIELDS, SCOPE_LABELS, parseAuthorizeRequest, redirectWith } from "@/lib/mcp/oauth";
+import { AUTHORIZE_FIELDS, SCOPE_LABELS, isWriteScope, parseAuthorizeRequest, redirectWith } from "@/lib/mcp/oauth";
 import { decideAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -54,11 +54,12 @@ export default async function AuthorizePage({ searchParams }: Props) {
 
   const { request } = parsed;
   const target = new URL(request.redirectUri);
+  const writes = request.scopes.some(isWriteScope);
   return (
     <main style={card}>
       <div style={{ fontFamily: mono, fontSize: 10.5, letterSpacing: "0.08em", color: "var(--color-text-muted)" }}>CONNECT AN APP</div>
       <h1 style={{ fontFamily: "var(--font-display)", fontSize: 22, margin: "8px 0 0" }}>
-        Let <span style={{ color: "var(--color-accent)" }}>{target.host}</span> read your data?
+        Let <span style={{ color: "var(--color-accent)" }}>{target.host}</span> {writes ? "read and change" : "read"} your data?
       </h1>
       <p style={{ marginTop: 14 }}>It will be able to:</p>
       <ul style={{ margin: "8px 0 0", paddingLeft: 20, lineHeight: 1.6 }}>
@@ -69,7 +70,10 @@ export default async function AuthorizePage({ searchParams }: Props) {
         ))}
       </ul>
       <p style={{ marginTop: 14, color: "var(--color-text-muted)" }}>
-        It can&apos;t add, change or delete anything. You can end the connection at any time on the Devices page.
+        {writes
+          ? "Removing something hides it rather than erasing it, and nothing can be permanently deleted. "
+          : "It can't add, change or delete anything. "}
+        You can end the connection at any time on the Devices page.
       </p>
       <p style={{ marginTop: 14, fontFamily: mono, fontSize: 11.5, color: "var(--color-text-muted)", wordBreak: "break-all" }}>
         The sign-in code is sent to {target.origin + target.pathname}

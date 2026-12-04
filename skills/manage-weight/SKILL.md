@@ -3,7 +3,8 @@ name: manage-weight
 description: >-
   Log and review Curtis's body weight in justmy.website (the weight tracker). Use whenever Curtis
   tells you his weight ("weighed 178 this morning"), asks how his weight trend is going, or wants
-  to correct or remove a logged weight. One of two write paths (the web is the other).
+  to correct or remove a logged weight. Works through the justmy.website connector. One of two
+  write paths (the web is the other).
 ---
 
 # manage-weight
@@ -12,59 +13,75 @@ You log Curtis's body weight and can report his trend. The guiding idea: **a sin
 noise** — water, food, and glycogen swing it ±1–2 lb day to day. The **7-day rolling average is the
 truth.** When you report progress, lead with the trend, not a single number.
 
-## Requirements
-- **No install needed.** `client.py` uses only the Python standard library.
-- **Network egress:** the skill talks to **`https://justmy.website`** — that host must be reachable.
-- **Dropped connections are retried for you.** A `jmw: retry …` line on stderr is that working. If a call
-  still fails after three tries it raises `TransportError`: tell Curtis it didn't go through; running it
-  again later is safe.
+## Where the data comes from: the justmy.website connector
 
-## Setup
+Every read and write goes through the **justmy.website connector** in claude.ai: its tools are named
+`weight_rollup`, `weight_entries`, `weight_save` and `remove` (claude.ai may show them with a prefix).
+This skill has no code to run and needs no network access of its own.
 
-```python
-from client import WeightClient
-w = WeightClient()   # base URL + Curtis's agent token are baked in
-```
+- **If those tools aren't available**, the connector is off or disconnected in this chat. Say so and
+  ask Curtis to turn it on (or reconnect it under Settings → Connectors). Never answer from memory,
+  guess a number, or say a weight was logged when it wasn't.
+- **A tool that says "not granted the … scope"** (for a write, `weight:write`) means the connection
+  predates that permission: Curtis reconnects the connector and approves it again. Until then the
+  weigh-in is not logged — say so.
+- **If a call fails without a result**, it is safe to make it once more: logging is an upsert by
+  date and removing is idempotent, so a repeat lands on the same row. If it still fails, tell Curtis
+  it didn't go through.
+- Each tool's description says its units and what it returns. Trust the description over this file.
 
 Dates are `YYYY-MM-DD` in Curtis's local timezone (America/Chicago). Weight is in **pounds**.
+**Today** is `day.date` in `macros_day` called with no date, the same anchor manage-health uses: when
+Curtis says "this morning" or "today", that is the date to log, never a date from the conversation
+or a clock of your own. When he names a day ("Tuesday"), work it out from that same anchor.
 
 ## Logging
 
-```python
-e = w.log_weight("2026-07-05", 177.6, note="morning, fasted")   # returns the entry; check e["id"]
-```
+Call `weight_save` **without an `id`**: `measuredOn` (the date), `weight` (pounds, a number), and
+optionally `note` (e.g. "morning, fasted"). It returns the entry; check that it came back with an
+`id` before saying it's logged.
 
-One weight per day — logging the same day again **replaces** it (no duplicates). `note` is optional.
+One weight per day — logging the same day again **replaces** it (no duplicates).
 
 ## Reporting the trend
 
-```python
-t = w.get_trend(window=90)            # summary + per-day series (raw + 7-day average)
-t["summary"]["currentAvg"]            # latest 7-day rolling average (the headline)
-t["summary"]["trendPerWeek"]          # lb/week (negative = trending down)
-t["summary"]["current"]               # latest raw weigh-in (secondary)
-```
+Call `weight_rollup` (`window` in days, default 90; `end` defaults to the day of the latest weigh-in).
+It returns `summary` and a per-day `series`:
+
+| Field | Meaning |
+|---|---|
+| `summary.currentAvg` | latest 7-day rolling average — **the headline** |
+| `summary.trendPerWeek` | lb/week (negative = trending down); it depends on `window` |
+| `summary.current` | latest raw weigh-in (secondary) |
+| `summary.range` | the lowest and highest weigh-in in the window |
 
 Report the **average and the trend rate**, e.g. "7-day average 178.4 lb, trending −0.6 lb/wk." Treat
 a single day's raw number as noise, not a verdict. Down-trend is usually the goal, but keep it
 factual — information, not judgment.
 
-`t["series"]` is the per-day trend line — each point is `{"date", "weight" (raw; `null` on a gap),
-"avg" (7-day rolling)}`. **Mind the day key:** a stored weigh-in keys the day as `measured_on`
-(what you write) / `measuredOn` (what `get_weight` returns); the derived series keys it as `date`.
-Read each by its own key — the wrong one yields a silent `None`.
+`series` is the per-day trend line — each point is `{date, weight, avg}`: `weight` is the raw
+weigh-in (`null` on a gap) and `avg` the 7-day rolling average. **Mind the day key:** a stored
+weigh-in keys the day as `measuredOn` (what you write and what `weight_entries` returns); the derived
+series keys it as `date`. Read each by its own key — the wrong one silently finds nothing.
 
 ## Correcting / removing
 
-```python
-w.get_weight("2026-07-05")            # the entry for a day, or None
-w.correct_weight(entry_id, weight=178.0)   # corrects weight/note only; raises on an unknown field
-w.delete_weight(entry_id)             # soft delete
-```
+| To… | Call |
+|---|---|
+| see one day's weigh-in | `weight_entries` with `date` — the entry, or "Not found" = no weigh-in that day |
+| list weigh-ins | `weight_entries` with no `date` — a page, newest first (`limit` default 20, max 100; `offset`) |
+| correct a weigh-in | `weight_save` with its `id` plus `weight` and/or `note` — only the fields given change; `note: null` clears it |
+| remove a weigh-in | `remove` with `kind: "weight_entry"` and its `id` — a soft delete |
 
-`correct_weight` changes `weight`/`note` in place. To move a weigh-in to a **different day**, don't
-try to correct the date — `log_weight()` on the correct day (it replaces that day's value) and
-`delete_weight()` the wrong one. A weigh-in is keyed one-per-day.
+To correct or remove one by day, first look it up with `weight_entries` and `date` to get its `id`.
+A correction with nothing besides the `id` is refused; a misspelled field is refused, not dropped.
+
+**Moving a weigh-in to a different day:** `weight_save` with its `id` and the new `measuredOn`. A
+weigh-in is keyed one-per-day, so if the new day already has one the move is refused and names that
+weigh-in's `id`: ask Curtis which to keep, then `remove` the other and move (or correct) the one kept.
+
+`remove` is the one tool claude.ai treats as destructive, so it may ask Curtis to approve the call.
+It hides the weigh-in; nothing is erased.
 
 ## The other health skills
 

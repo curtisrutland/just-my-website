@@ -10,7 +10,7 @@ import { FitDecodeError } from "@/lib/rides/fit";
 import { CutError, ingestFitFile, updateRide } from "@/lib/rides/ingest";
 import { softDeleteRide } from "@/lib/rides/repo";
 import { ridePatchSchema } from "@/lib/rides/schema";
-import { rideFacts } from "../garage/facts";
+import { refreshRideTag, rideFacts } from "@/lib/surfaces/garage-tagging";
 
 /**
  * Rides web write paths (CONVENTIONS §1): the UI writes through the SAME pipeline as the token
@@ -87,13 +87,7 @@ export async function saveNoteAction(id: string, note: string) {
 export async function setExcludeFromStatsAction(id: string, excludeFromStats: boolean) {
   await requireUser();
   const ride = await updateRide(id, ridePatchSchema.parse({ excludeFromStats }));
-  if (ride) {
-    try {
-      await attribute([rideFacts(ride)]);
-    } catch (e) {
-      console.error("garage refresh after exclude-from-stats failed", e);
-    }
-  }
+  if (ride) await refreshRideTag(ride);
   revalidatePath(`/rides/${id}`);
   revalidatePath("/rides");
   revalidatePath("/rides/stats");
@@ -116,13 +110,7 @@ export async function setCutsAction(id: string, cuts: Cut[] | null): Promise<{ e
     if (e instanceof CutError) return { error: e.message };
     throw e;
   }
-  if (ride) {
-    try {
-      await attribute([rideFacts(ride)]);
-    } catch (e) {
-      console.error("garage refresh after cuts failed", e);
-    }
-  }
+  if (ride) await refreshRideTag(ride);
   revalidatePath(`/rides/${id}`);
   revalidatePath("/rides");
   revalidatePath("/rides/stats");
