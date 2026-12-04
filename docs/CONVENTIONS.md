@@ -17,7 +17,7 @@ Derived from justmy.recipes, with intentional deviations marked **[DIFFERS FROM 
 | **iOS app** (`ios/`) | token API `GET` | token API `POST`/`PATCH`/soft-`DELETE` |
 | **Kitchen panel** (`/panel`, `/api/panel/**`) | route → module `repo` reads | check-off → `shopping` `repo` |
 | **Infographics** (`infographics/`, local) | token API `GET` | none, ever |
-| **MCP** (`/mcp`, `docs/mcp.md`) | tool → module `repo` reads | none |
+| **MCP** (`/mcp`, `docs/mcp.md`) | tool → module `repo` reads | tool → `schema.parse` → `repo`, soft delete only |
 
 The iOS app is a client of the token API, not a fourth path to the data: its writes are API
 writes, so they get the same `schema.parse` → `repo`. It renders what the API returns. Domain
@@ -85,8 +85,9 @@ departure of its own.
   (`/oauth/authorize`). Its access token (1 hour) and refresh token (rotating) are accepted by
   `/mcp` and the token endpoint and **nowhere else**: grants live in their own table, so a grant
   never passes `requireScope`, `bearerAuth` or `primaryKey`, and no API or device token opens `/mcp`.
-- A grant holds read scopes only, one per module (`macros:read`, `weight:read`, `rides:read`,
-  `lifting:read`, `vitals:read`, `shopping:read`, `garage:read`). There is no write scope to grant.
+- A grant holds a read and a write scope per module (`macros:read`, `macros:write`, … through
+  `garage:read`, `garage:write`), each shown on the consent page. A write tool runs only under its
+  module's write scope. No tool can hard-delete; `remove` is a soft delete, as for the agent token.
 - Four endpoints answer without a bearer token, all outside `/api` so that "the API is token-only"
   stays true without exception: the two `/.well-known/` discovery documents, `POST /oauth/register`
   and `POST /oauth/token`. None returns data. Widening this list, the redirect allowlist or the
@@ -266,7 +267,8 @@ stands. That is the only allowed logging → consumer call, and it stays fire-an
 Each module's skill (`skills/manage-{module}/`) is a standalone Python-stdlib client over the
 token API — the agent's surface for that module. That is moving to the claude.ai connector (the MCP
 surface, `docs/mcp.md`, epic #148): a skill that has moved keeps its playbook, names the
-connector's tools, and ships no client and no token. `manage-health` has moved; the rest follow. Skills follow the module boundary: one module,
+connector's tools, and ships no client and no token. Every `manage-*` skill has moved
+(`docs/mcp.md` §7); #147 retires what is left of the old path. Skills follow the module boundary: one module,
 one skill, the module's own field names verbatim (no aliases, no per-skill renaming). A module's
 own skill may read a sibling module's API to inform writes **to its own module** (garage reading
 rides to attribute hours) — limit 3 still holds: it writes only its own module.

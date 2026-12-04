@@ -7,8 +7,8 @@ description: >-
   shows you a **nutrition label** to pin a branded ingredient's
   macros, or logs a recurring multi-part food (a smoothie) whose parts should come from pinned values
   rather than re-estimation. Also when he **cooks a batch** of something ("made a batch of taco
-  chicken"), eats from one ("had 200g of the taco chicken"), or finishes one. This is the only write
-  path into the tracker.
+  chicken"), eats from one ("had 200g of the taco chicken"), or finishes one. Works through the
+  justmy.website connector. This is the only write path into the tracker.
 ---
 
 # manage-macros
@@ -17,34 +17,55 @@ You log what Curtis eats into justmy.website. Curtis describes food in plain, of
 **you estimate the macros**. The whole system is built to be **honest about fuzziness** — never
 record an estimate as if it were a measured fact.
 
-## Requirements
-- **No install needed.** `client.py` uses only the Python standard library.
-- **Network egress:** the skill talks to **`https://justmy.website`** — that host must be reachable.
-- **Dropped connections are retried for you.** A `jmw: retry …` line on stderr is that working. If a call
-  still fails after three tries it raises `TransportError`: tell Curtis it didn't go through; running it
-  again later is safe.
-- **Except a create.** If `log_entry`, `log_entries`, `create_food`, `register_ingredient`,
-  `register_batch` or `set_target` fails in transit, it raises `WriteOutcomeUnknown` instead: the write
-  may or may not have landed. **Don't re-log blind** — read back first (`get_day(date)` for entries and
-  the target, `search_ingredient` / `search_batches` for the rest), then write only what's missing.
+## Where the data comes from: the justmy.website connector
 
-## Setup
+Every read and write goes through the **justmy.website connector** in claude.ai: its tools are named
+`macros_day`, `macros_log` and so on (claude.ai may show them with a prefix). This skill has no code
+to run and needs no network access of its own.
 
-```python
-from client import MacrosClient
-m = MacrosClient()   # base URL + Curtis's agent token are baked in
-```
+- **If those tools aren't available**, the connector is off or disconnected in this chat. Say so and
+  ask Curtis to turn it on (or reconnect it under Settings → Connectors). Never log from memory or
+  pretend a write happened.
+- **A tool that says "not granted the … scope"** (`macros:read` or `macros:write`) means the
+  connection predates that permission: Curtis reconnects the connector and approves it again.
+- Each tool's description says its units and what it sums. Trust the description over this file.
+- **A refusal starting "Not saved:"** means nothing was written; it names the field or the rule
+  (a finished batch, a bad date). Fix that and call again.
+- **Any other failure on a write** (a dropped connection, a tool error with no "Not saved:") means the
+  write may or may not have landed. **Don't re-log blind** — read back first (`macros_day` for entries
+  and the target, `macros_foods` / `macros_batches` for the rest), then write only what's missing.
+  `macros_usda_resolve` and `remove` are safe to repeat.
+
+The tools take and return the API's **schema.org field names verbatim** (`consumedOn`,
+`quantityGrams`, `proteinContent`, …). There are no aliases: the name you write is the name you read
+back. Write inputs are strict — a misspelled field is refused, never silently dropped — and a change
+with nothing in it besides `id` is refused too, so a success always means the change landed.
+
+| Job | Tool |
+|---|---|
+| today's date; one day's totals, target, entries | `macros_day` (`date`, or none for today) |
+| per-day totals over a span | `macros_range` (`start`, `end`) |
+| entries across days, or one day (`on`) | `macros_entries` |
+| the catalog / ingredient registry | `macros_foods` (`id` for one; `q`, `category`, `brand` to search) |
+| batches | `macros_batches` (`id` for one with consumption; `q`, `status` to search) |
+| USDA lookup | `macros_usda_search` (`q`) → `macros_usda_resolve` (`fdcId`) |
+| log food (one item or a whole meal) | `macros_log` (`entries`) |
+| correct an entry | `macros_entry_save` (`id` + the fields that change) |
+| add or change a catalog food | `macros_food_save` (no `id` adds, `id` changes) |
+| start, change, finish a batch | `macros_batch_save` (no `id` starts, `id` changes or finishes) |
+| new targets | `macros_target_add` |
+| remove an entry | `remove` with `kind: "macros_entry"` |
 
 ## Get the date right — before every log
 
-**Establish the actual current date first: call `m.today()`** (Curtis's local date, America/Chicago).
-Do NOT infer the day from the conversation. If you've been talking *about* yesterday, or catching up
-on an earlier meal, the day you log against is still **today's real date** unless Curtis actually says
-the food was eaten on another day. Set each entry's `consumed_on` deliberately — a wrong date silently
-lands food on the wrong day's totals.
+**Establish the actual current date first: call `macros_day` with no `date` and read `day.date`**
+(Curtis's local date, America/Chicago). Do NOT infer the day from the conversation. If you've been
+talking *about* yesterday, or catching up on an earlier meal, the day you log against is still
+**today's real date** unless Curtis actually says the food was eaten on another day. Set each entry's
+`consumedOn` deliberately — a wrong date silently lands food on the wrong day's totals.
 
-- "I had eggs for breakfast" (no day mentioned) → `m.today()`.
-- "yesterday I…" or an explicit date → that day (e.g. `addDays` in your head from `m.today()`).
+- "I had eggs for breakfast" (no day mentioned) → today's `day.date`.
+- "yesterday I…" or an explicit date → that day (count back from today's `day.date`).
 - **Unsure which day it belongs to** — late-night eating, a chat that spanned midnight, or the
   conversational context is pulling you toward a different date than the calendar — **ask Curtis which
   date to log it against. Don't guess.**
@@ -56,44 +77,41 @@ Dates are always `YYYY-MM-DD` in Curtis's local timezone.
 1. **Parse** what Curtis said into distinct items.
 2. **Get numbers.** Prefer a pinned value over a fresh estimate, in this order:
    (a) a **batch** — if it's a cooked batch Curtis is eating from ("the taco chicken"),
-   `m.search_batches("taco chicken")` and log against the active row (see *Batches* below);
-   (b) a **registry ingredient** — `m.search_ingredient("ripple", category="plant-milk")` for a
+   `macros_batches` with `q: "taco chicken"` and log against the active row (see *Batches* below);
+   (b) a **registry ingredient** — `macros_foods` with `q: "ripple"`, `category: "plant-milk"` for a
    branded/label food Curtis has pinned (see *Ingredient registry* below);
-   (c) **USDA** — `m.search_usda("chicken thigh cooked")` → pick an `fdcId` → `m.resolve_usda(fdcId)`
-   (caches it, returns per-100g macros) → scale by the amount;
+   (c) **USDA** — `macros_usda_search` with `q: "chicken thigh cooked"` → pick an `fdcId` →
+   `macros_usda_resolve` with that `fdcId` (keeps it in the catalog, returns per-100g macros) → log it
+   by its `id` as `foodId` with the grams (the API scales it), or scale it by the amount yourself;
    (d) otherwise **estimate** from your own knowledge.
-3. **Log** each item with a concise **`name`** and absolute macros (quantity already applied). The
-   call returns the created entry — check its `id` to confirm the write inline (no need to re-read):
+3. **Log** each item with `macros_log`, giving each entry a concise **`name`** and absolute macros
+   (quantity already applied). Each entry needs `consumedOn`, `quantityGrams` and `confidence`. For
+   example, one estimated item:
 
-```python
-e = m.log_entry(
-    consumed_on=m.today(),                 # the real current date — not a date carried from the chat
-    name="grilled chicken breast",        # display label — ALWAYS set this (or entries read "ad-hoc")
-    quantity_grams=180,
-    confidence="estimated",
-    note="one breast, eyeballed ~180g",   # the fuzziness / how you estimated
-    calories=298, proteinContent=56, fatContent=6, carbohydrateContent=0,
-)
-assert e["id"]                            # write confirmed
-```
+   | Field | Value |
+   |---|---|
+   | `consumedOn` | today's `day.date` — not a date carried from the chat |
+   | `name` | `"grilled chicken breast"` — ALWAYS set this (or entries read "ad-hoc") |
+   | `quantityGrams` | `180` |
+   | `confidence` | `"estimated"` |
+   | `note` | `"one breast, eyeballed ~180g"` — the fuzziness / how you estimated |
+   | `calories`, `proteinContent`, `fatContent`, `carbohydrateContent` | `298`, `56`, `6`, `0` |
 
-### A composite meal → log it atomically with `log_entries`
+   The call returns the created entries — check each has an `id` to confirm the write inline (no need
+   to re-read).
+
+### A composite meal → one atomic `macros_log`
 When one thing Curtis ate is really several components (a restaurant plate, a smoothie broken into
-constituents), log them in **one atomic call** instead of a loop. All the components land or none do
-— you never get a half-logged meal. Each item is a dict with the SAME fields as `log_entry`:
+constituents), put all of them in **one `macros_log` call** (`entries` takes 1 to 100). All the
+components land or none do — you never get a half-logged meal. Each component is an entry with the
+same fields as above: a sirloin (200 g, 430 kcal, 62 g protein, 20 g fat, 0 carbs), a baked potato
+(250 g, 260 kcal, 6 g protein, 0 fat, 60 g carbs) and a side salad with dressing (150 g, 180 kcal,
+3 g protein, 15 g fat, 8 g carbs) go in as three entries of one call.
 
-```python
-plate = m.log_entries([
-    {"consumed_on": "2026-07-05", "name": "sirloin", "quantity_grams": 200, "confidence": "estimated", "calories": 430, "proteinContent": 62, "fatContent": 20, "carbohydrateContent": 0},
-    {"consumed_on": "2026-07-05", "name": "baked potato", "quantity_grams": 250, "confidence": "estimated", "calories": 260, "proteinContent": 6, "fatContent": 0, "carbohydrateContent": 60},
-    {"consumed_on": "2026-07-05", "name": "side salad + dressing", "quantity_grams": 150, "confidence": "estimated", "calories": 180, "proteinContent": 3, "fatContent": 15, "carbohydrateContent": 8},
-])
-# Returns the created entries (read shape, input order). If any component is bad, NOTHING is logged
-# and the call raises, naming the offending index — so a "success" always means the whole plate landed.
-```
-
-Use a single `log_entry` for a single item; reach for `log_entries` only when the components belong
-to one meal and you want the all-or-nothing guarantee.
+It returns the created entries in read shape, in input order. If any component is bad, NOTHING is
+logged and the refusal names the offending entry by its position — so a success always means the
+whole plate landed. A single item is a `macros_log` with one entry; put several in one call when the
+components belong to one meal and you want the all-or-nothing guarantee.
 
 ### `name` vs `note`
 - **`name`** — what it was, short and scannable ("3 large eggs", "half a tub of hummus"). This is the
@@ -125,75 +143,77 @@ a number only moves when a *weight* moves. Registry foods live in the same catal
 - `proxy` — a deliberate stand-in (e.g. Greek-yogurt numbers for skyr until you get the real label).
   **Visibly a guess.** Upgrade it later.
 - `estimated` — your own knowledge, no label. Lowest trust.
-- `usda` — resolved from FoodData Central (via `resolve_usda`); carries an `fdcId`.
+- `usda` — resolved from FoodData Central (via `macros_usda_resolve`); carries an `fdcId`. Never
+  create one with `macros_food_save`.
+
+Every registry food needs a `category`, the match key, from this closed list: `plant-milk`,
+`dairy-milk`, `yogurt`, `protein-powder`, `fruit`, `vegetable`, `nut-butter`, `oil-fat`, `grain`,
+`meat`, `seafood`, `condiment`, `sweetener`, `egg`, `legume`, `beverage`, `cheese`, `other` (`other`
+is the escape hatch, so a write is never blocked on categorising). Use the same values when searching
+`macros_foods` by `category`: a value outside the list just finds nothing.
 
 ### Register from a label (per-100g, keep the printed label)
 Labels print **per serving**; the registry stores **per 100g**. Convert: `per100g = printed × 100 /
-servingGrams`. Pass the printed serving + printed macros **verbatim** as `label_basis` so the per-100g
+servingGrams`. Pass the printed serving + printed macros **verbatim** as `labelBasis` so the per-100g
 value stays auditable back to the scan.
 
 **Sodium is printed in mg; store it in grams.** `per100g sodium = printed mg ÷ 1000 × 100 /
-servingGrams`. The label's 80 mg per 240 g cup is `sodiumContent=0.0333`, not `33.3`. `label_basis`
+servingGrams`. The label's 80 mg per 240 g cup is `sodiumContent: 0.0333`, not `33.3`. `labelBasis`
 keeps the printed mg (it's the label verbatim); only the per-100g value converts. The API rejects a
 per-100g sodium over 40 (pure salt is ~39 g/100g), but a low-sodium food stored in mg slips under
-that, so do the ÷1000 every time. (Every other label macro is already printed in grams.) Every non-usda ingredient needs a `category` (the match key)
-and at least `calories`/`proteinContent`/`fatContent`/`carbohydrateContent` per 100g.
+that, so do the ÷1000 every time. (Every other label macro is already printed in grams.) Every
+non-usda ingredient needs a `category` and **at least `calories`/`proteinContent`/`fatContent`/
+`carbohydrateContent` per 100g** — the API only enforces the category, so check the four yourself
+before saving: the pinned value is the whole point, and a macro-less row is useless.
 
-```python
-res = m.register_ingredient(
-    "Ripple Unsweetened", "plant-milk", source="scanned", brand="Ripple",
-    # per 100g (label said 8g protein / 4.5g fat / 120mg sodium per 240 mL cup → ×100/240; mg ÷1000):
-    calories=52, proteinContent=3.3, fatContent=1.9, carbohydrateContent=0, sodiumContent=0.05,
-    serving_label="1 cup", serving_grams=240,
-    label_basis={"servingLabel": "1 cup", "servingGrams": 240,   # AS PRINTED (per serving, sodium in mg)
-                 "calories": 125, "proteinContent": 8, "fatContent": 4.5, "carbohydrateContent": 0,
-                 "sodiumContent": 120},
-    tags=["low-carb", "liquid"],
-)
-```
+A label that said 125 kcal / 8 g protein / 4.5 g fat / 0 carbs / 120 mg sodium per 240 mL cup is a
+`macros_food_save` call (no `id`) with:
 
-### Dedupe is automatic — confirm before making a twin
-`register_ingredient` searches the brand+category cohort first. If it finds likely matches it does
-**not** insert — it hands them back for you to judge, so you don't end up with "Ripple" and "Ripple
-Unsweetened" as accidental twins a month apart:
+| Field | Value |
+|---|---|
+| `name`, `brand`, `category`, `source` | `"Ripple Unsweetened"`, `"Ripple"`, `"plant-milk"`, `"scanned"` |
+| per-100g macros (× 100/240; sodium mg ÷ 1000) | `calories: 52`, `proteinContent: 3.3`, `fatContent: 1.9`, `carbohydrateContent: 0`, `sodiumContent: 0.05` |
+| `servingLabel`, `servingGrams` | `"1 cup"`, `240` |
+| `labelBasis` — AS PRINTED (per serving, sodium in mg) | `{servingLabel: "1 cup", servingGrams: 240, calories: 125, proteinContent: 8, fatContent: 4.5, carbohydrateContent: 0, sodiumContent: 120}` |
+| `tags` | `["low-carb", "liquid"]` |
 
-```python
-if res["created"] is None:
-    for c in res["duplicate_candidates"]:
-        print(c["id"], c["name"], c["proteinContent"])   # ask Curtis: update one of these, or genuinely new?
-    # → to UPDATE an existing row: m.update_ingredient(<id>, ...)
-    # → if it's truly a new variant (different per-100g): re-call with confirm=True
-    res = m.register_ingredient("Ripple Unsweetened", "plant-milk", source="scanned", brand="Ripple",
-                                confirm=True, calories=52, proteinContent=3.3, fatContent=1.9, carbohydrateContent=0)
-ingredient = res["created"]
-```
+### Dedupe first — confirm before making a twin
+Nothing dedupes for you: **before every new registry food, search its cohort** so you don't end up
+with "Ripple" and "Ripple Unsweetened" as accidental twins a month apart. With a brand, that's
+`macros_foods` with that `brand` and `category` (no `q`); without one, `q` = the name within the
+`category`.
+
+- **Any hits** → don't create yet. Show Curtis the candidates (name, `id`, per-100g protein and the
+  rest) and ask: update one of these, or is it genuinely new?
+  - **update an existing row** → `macros_food_save` with its `id` and the fields that change;
+  - **truly a new variant** (different per-100g) → create it.
+- **No hits** → create it.
 
 ### Find, resolve, and upgrade
-```python
-hits = m.search_ingredient("skyr", category="yogurt")["items"]   # CONFIRM which row — never auto-pick
-row  = m.resolve_ingredient(hits[0]["id"])                        # full row; cached for the session
-# When the real skyr label finally appears, upgrade the proxy IN PLACE (same id → past logs untouched):
-m.update_ingredient(row["id"], source="scanned", proteinContent=11, fatContent=0.2,
-                    label_basis={"servingLabel": "1 container", "servingGrams": 150, "proteinContent": 17})
-```
-`search_ingredient` returns candidates and **never auto-selects** — confirming which row is what keeps a
-sweetened-vs-unsweetened mix-up out. `update_ingredient` errors on any unrecognised field (no silent
-no-op), same discipline as `correct_entry`.
+- **Find:** `macros_foods` with `q` and/or `category`/`brand` returns candidates, each with its
+  per-100g macros and `source`. **Never auto-pick** — confirm which row with Curtis; that is what
+  keeps a sweetened-vs-unsweetened mix-up out.
+- **Resolve:** `macros_foods` with `id` returns the full row. Once a row is confirmed in this
+  conversation, reuse its `id` for later logs; no need to look it up again.
+- **Upgrade:** when the real skyr label finally appears, upgrade the proxy **in place** — same `id`,
+  so past logs are untouched: `macros_food_save` with the row's `id`, `source: "scanned"`, the
+  corrected per-100g macros (`proteinContent: 11`, `fatContent: 0.2`, …) and the `labelBasis`
+  (`{servingLabel: "1 container", servingGrams: 150, proteinContent: 17}`).
 
 ### Log from the registry — estimation-free
-Reference the pinned row by `food_id` and pass the **weighed grams**, with **no macros** — the API scales
-the ingredient's per-100g by the grams and snapshots the result onto the entry. The estimation step is
-gone; the numbers trace to a pinned row:
+Reference the pinned row by `foodId` and pass the **weighed grams**, with **no macros** — the API
+scales the ingredient's per-100g by the grams and snapshots the result onto the entry. The estimation
+step is gone; the numbers trace to a pinned row. A smoothie, after confirming the Ripple row
+(`macros_foods`, `q: "ripple"`, `category: "plant-milk"`) and the whey row (`q: "whey"`,
+`category: "protein-powder"`), is one `macros_log` with two entries:
 
-```python
-milk  = m.search_ingredient("ripple", category="plant-milk")["items"][0]   # confirm it
-whey  = m.search_ingredient("whey",   category="protein-powder")["items"][0]
-m.log_entries([
-    {"consumed_on": m.today(), "name": "Ripple (smoothie)", "food_id": milk["id"], "quantity_grams": 240, "confidence": "measured"},
-    {"consumed_on": m.today(), "name": "whey (smoothie)",   "food_id": whey["id"], "quantity_grams": 32,  "confidence": "measured"},
-])
-# no macros passed → each entry's macros are snapshotted from its food's per-100g × grams, at log time.
-```
+| `name` | `foodId` | `quantityGrams` | `confidence` |
+|---|---|---|---|
+| `"Ripple (smoothie)"` | the Ripple row's `id` | `240` | `"measured"` |
+| `"whey (smoothie)"` | the whey row's `id` | `32` | `"measured"` |
+
+each with `consumedOn` = today. No macros passed → each entry's macros are snapshotted from its
+food's per-100g × grams, at log time. An entry links a `foodId` or a `batchId`, never both.
 
 Because macros are snapshotted at log time, later fixing an ingredient (or upgrading a proxy to scanned)
 **never rewrites past days** — it only affects logs made after the fix. That's the intended behavior.
@@ -209,62 +229,50 @@ the ingredient registry — they have their own store.
 ### Register at cook time
 Sum the components (use registry/USDA rows where they exist), divide by the total cooked weight for
 per-100g, and keep the derivation as `basis` **verbatim** so the math stays auditable. Component
-sodium is grams too (a seasoning packet's 1,200 mg is `1.2`):
+sodium is grams too (a seasoning packet's 1,200 mg is `1.2`). Start it with `macros_batch_save`
+(no `id`):
 
-```python
-b = m.register_batch(
-    "taco chicken", m.today(),
-    # per-100g = component totals ÷ total cooked grams × 100:
-    calories=142, proteinContent=17.9, fatContent=6.8, carbohydrateContent=1.9,
-    initial_grams=1840,                       # total cooked weight — enables remaining-tracking
-    basis={"totalCookedGrams": 1840, "components": [
-        {"name": "chicken thighs, raw", "foodId": "<registry-id>", "grams": 1600, "calories": 2288, "proteinContent": 274},
-        {"name": "taco seasoning", "grams": 40, "calories": 130, "carbohydrateContent": 26},
-    ]},
-)
-if b["activeNameMatches"]:
-    # an earlier "taco chicken" is still active — ask Curtis whether to finish it (usually yes):
-    # m.finish_batch(b["activeNameMatches"][0]["id"], finished_on=<when it was actually done>)
-    ...
-```
+| Field | Value |
+|---|---|
+| `name`, `madeOn` | `"taco chicken"` (as Curtis says it), today's date |
+| per-100g macros (component totals ÷ total cooked grams × 100) — all four required | `calories: 142`, `proteinContent: 17.9`, `fatContent: 6.8`, `carbohydrateContent: 1.9` |
+| `initialGrams` | `1840` — total cooked weight; enables remaining-tracking |
+| `basis` | `{totalCookedGrams: 1840, components: [{name: "chicken thighs, raw", foodId: <registry id>, grams: 1600, calories: 2288, proteinContent: 274}, {name: "taco seasoning", grams: 40, calories: 130, carbohydrateContent: 26}]}` |
+
+Registration never blocks, but the result carries `activeNameMatches`: if it's non-empty, an earlier
+"taco chicken" is still active — ask Curtis whether to finish it (usually yes), with `finishedOn` =
+when it was actually done, rather than leaving two "current" taco chickens.
 
 ### Draw from it — estimation-free
-Same pattern as registry logging: `batch_id` + weighed grams, **no macros** — the API scales the
-batch's pinned per-100g and snapshots it onto the entry:
+Same pattern as registry logging: `batchId` + weighed grams, **no macros** — the API scales the
+batch's pinned per-100g and snapshots it onto the entry. Find it with `macros_batches`, `q: "taco
+chicken"`: results come back ACTIVE-first, then newest-made, each with `status` and `finishedOn`. If
+the first item is `active`, log a `macros_log` entry with `name: "taco chicken"`, its `id` as
+`batchId`, `quantityGrams: 200`, `confidence: "measured"`. If every match is `finished`, tell Curtis
+and ask whether he's got a new batch to register.
 
-```python
-hits = m.search_batches("taco chicken")["items"]     # ACTIVE-first; each row carries status/finishedOn
-batch = hits[0]
-if batch["status"] != "active":
-    # every match is finished → tell Curtis, ask if he's got a new batch to register
-    ...
-m.log_entry(consumed_on=m.today(), name="taco chicken", batch_id=batch["id"],
-            quantity_grams=200, confidence="measured")
-```
-
-- `search_batches` never needs a status juggle: the current generation is item one; if everything
-  that comes back is `finished`, there IS no current batch — say so, don't silently reuse an old one.
-- `get_batch(id)` adds `consumedGrams` / `remainingGrams` / `drawCount`. `remainingGrams` is
-  **advisory** (family servings aren't logged) — treat it as a gauge, not truth.
+- No status juggling needed: the current generation is item one; if everything that comes back is
+  `finished`, there IS no current batch — say so, don't silently reuse an old one. If more than one
+  is `active`, don't auto-pick: confirm which, same discipline as ingredients.
+- `macros_batches` with `id` adds `consumedGrams` / `remainingGrams` / `drawCount`. `remainingGrams`
+  is **advisory** (family servings aren't logged) — treat it as a gauge, not truth.
 
 ### Finish it
 When Curtis says the batch is done ("finished the taco chicken"): **log any last serving first**,
-then finish. A finished batch rejects entries dated after `finished_on` (the API error names the
+then finish. A finished batch rejects entries dated after `finishedOn` (the refusal names the
 batch); entries dated on/before it still work, so late logging is fine.
 
-```python
-m.finish_batch(batch["id"])                    # finished today (or pass the actual date)
-m.update_batch(batch["id"], finished_on=None)  # undo, if it was a mistake
-```
+- **Finish:** `macros_batch_save` with the batch's `id` and `finishedOn` = today's `day.date` (or the
+  actual date, if Curtis says another). There is no default: always pass the date.
+- **Undo, if it was a mistake:** `macros_batch_save` with the `id` and `finishedOn: null`.
 
-Corrections use `update_batch(id, ...)` — same id, so past entries (snapshotted) are untouched and
-only future draws see the fix. It errors on unrecognised fields, like every update method here.
-New cook of the same dish → a **new** `register_batch` with the same name; generations are separate
-rows told apart by `madeOn`/`status`.
+Corrections use `macros_batch_save` with the `id` — same id, so past entries (snapshotted) are
+untouched and only future draws see the fix. New cook of the same dish → a **new** batch (no `id`)
+with the same name; generations are separate rows told apart by `madeOn`/`status`.
 
 ## Day type is retired — don't look for it
 
-Macros no longer records whether a day was training or rest. There is no day tag, no `day["kind"]`,
+Macros no longer records whether a day was training or rest. There is no day tag, no `day.kind`,
 and no per-kind target. It existed for calorie cycling, which was dropped; one target now applies to
 every day.
 
@@ -278,7 +286,7 @@ intake), and don't otherwise.
 
 Targets are dated records — the latest one effective on/before a day applies, to every day alike.
 **Don't assume a plan shape.** A target may be set or absent — whatever Curtis's plan is right now
-lives in the data, not here. Read the current target from `get_day(...)["target"]` and reason from
+lives in the data, not here. Read the current target from `macros_day`'s `target` and reason from
 what's there; if it's `null`, no profile is configured yet.
 
 ### How to read the four numbers — they are not four bars
@@ -350,71 +358,66 @@ When Curtis asks mid-day what to eat, reason from what's left of the **calorie g
 to keep from overspending.
 
 Only *write* a target when Curtis explicitly gives new numbers (they persist; you set them only
-when they change):
-
-```python
-# Illustrative numbers, not Curtis's plan — one call, effective from a date.
-m.set_target("2026-01-01", calories=2500, proteinContent=160, fatContent=80, carbohydrateContent=250)
-```
+when they change): one `macros_target_add` call with `effectiveFrom` (the date it starts) and
+`calories`, `proteinContent`, `fatContent`, `carbohydrateContent` — for illustration, not Curtis's
+plan, `effectiveFrom: "2026-01-01"`, `calories: 2500`, `proteinContent: 160`, `fatContent: 80`,
+`carbohydrateContent: 250`.
 
 ## Reviewing, correcting, removing
 
-```python
-day = m.get_day("2026-07-05")   # totals, estimation %, target, entries (each with an id)
-m.correct_entry(entry_id, calories=360, proteinContent=50)   # only supplied fields change
-m.correct_entry(entry_id, name="chicken thigh (not breast)")
-m.correct_entry(entry_id, consumed_on="2026-07-06")          # move it to another day (no delete-and-recreate)
-m.delete_entry(entry_id)        # soft delete
-```
+- **Review a day:** `macros_day` with `date` — totals, estimation %, target, entries (each with an
+  `id`).
+- **Correct an entry:** `macros_entry_save` with the entry's `id` and only the fields that change —
+  e.g. `calories: 360, proteinContent: 50`; or `name: "chicken thigh (not breast)"`; or
+  `consumedOn: "2026-07-06"` to move it to another day (no delete-and-recreate). Changing
+  `quantityGrams` doesn't recompute the macros: give the new macros too.
+- **Remove an entry:** `remove` with `kind: "macros_entry"` and the entry's `id` (a soft delete).
 
 When Curtis says "actually that was closer to X," correct the specific entry — don't edit the food.
 
-`correct_entry` **errors on any field it doesn't recognise** — a typo'd or non-correctable field
-raises instead of silently succeeding, so a "success" always means the change landed.
+`macros_entry_save` **refuses any field it doesn't recognise** — a typo'd or non-correctable field
+is refused instead of silently succeeding, so a success always means the change landed.
 
 ### Reading it back — the day shape
-`get_day(date)` returns `{"day": {"date"}, "totals", "estimation", "target", "entries"}`:
+`macros_day` returns `{day: {date}, totals, estimation, target, entries}`:
 - **`target`** is a single macro object, or `null` when no profile applies yet. It is `target`
   (singular) — the old `targets` map keyed by `"training"`/`"rest"` is gone, and so is
-  `day["day"]["kind"]`.
+  `day.kind`.
 - `totals` is the four-macro day sum; each of `entries` is the object below.
 
 ### Reading it back — the entry shape
-`get_day(...)["entries"]` and `list_entries(...)["items"]` return the **identical** entry object —
-same keys, every time:
+`macros_day`'s `entries` and `macros_entries`' `items` are the **identical** entry object — same
+keys, every time:
 - **`name`** — the entry's label (its own, or the linked food's name). It is `name` on *both*
-  endpoints (there is no `foodName`).
+  (there is no `foodName`).
 - macros under their **schema.org names** (`proteinContent`, `carbohydrateContent`, ...) — the same
   names you write with. Every macro key is always present, `null` when unknown.
 
-Read a macro by its exact schema.org key. A missing/mistyped key yields `None` **silently** — so
+Read a macro by its exact schema.org key. A missing/mistyped key reads as nothing **silently** — so
 never conclude "no data" from a blank; if a value looks absent, re-check the key name against the
 list above before reasoning from a blank.
 
-## Multi-day questions — `get_range`
+## Multi-day questions — `macros_range`
 
 For anything spanning more than one day ("how's the fat trend this week," "am I consistently under
-calories," pairing with the weight trend view), pull the whole span in one call instead
-of looping `get_day`:
-
-```python
-days = m.get_range("2026-07-01", "2026-07-07")   # inclusive; one object per day, chronological
-# each: {"date", "totals": {calories, proteinContent, fatContent, carbohydrateContent}, "target"}
-avg_fat = sum(d["totals"]["fatContent"] for d in days) / len(days)
-```
+calories," pairing with the weight trend view), pull the whole span in one `macros_range` call
+(`start`, `end`, both included, at most 366 days) instead of calling `macros_day` day by day. It
+returns one object per day, chronological: `{date, totals, target}`, with `totals` holding
+`calories`, `proteinContent`, `fatContent`, `carbohydrateContent`.
 
 - `totals` is the **four tracked macros** (calories/protein/fat/carb) — the same rollup shape
-  `get_day` returns. Range does not expand to the other macros.
+  `macros_day` returns. Range does not expand to the other macros.
 - **Empty days are present and zeroed**, never dropped — a zeroed day means "nothing logged," which
   is not the same as a missing row. Don't infer a day is missing; it never is.
-- You get the daily **series**; do the aggregation the question needs yourself — the endpoint
-  deliberately doesn't pre-average. Aggregate along the grain of the targets (average calories vs.
-  the goal, how often protein cleared its floor), not as four symmetric over/under tallies — see
-  "How to read the four numbers".
+- You get the daily **series**; do the aggregation the question needs yourself (an average fat is
+  the sum of the days' `fatContent` over the number of days) — the tool deliberately doesn't
+  pre-average. Aggregate along the grain of the targets (average calories vs. the goal, how often
+  protein cleared its floor), not as four symmetric over/under tallies — see "How to read the four
+  numbers".
 
 ## Principles
 - An estimate is information, never a warning. Log it plainly with a name + note.
-- The client snapshots the numbers at log time — correcting a food later never rewrites past days.
+- The API snapshots the numbers at log time — correcting a food later never rewrites past days.
 - If Curtis is vague, estimate and say so (confidence `estimated` + note). Don't refuse to log because
   the input is fuzzy — that's the normal case.
 

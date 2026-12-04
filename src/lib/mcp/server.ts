@@ -6,13 +6,16 @@ import type { McpHandlerOptions } from "mcp-handler";
  */
 export { registerTools } from "./tools";
 
-export const MCP_SERVER_INFO = { name: "justmy-website", version: "0.2.0" };
+export const MCP_SERVER_INFO = { name: "justmy-website", version: "0.3.0" };
 
 export const MCP_INSTRUCTIONS =
-  "Read-only access to justmy.website, one person's health-data platform: the food log, body weight, rides and " +
-  "bikes, lifting sessions, daily watch measurements and the shopping list. Calendar dates are YYYY-MM-DD in the " +
-  "owner's timezone (America/Chicago). Units differ by module and each tool says its own: food in kcal and grams, " +
-  "body weight in pounds, lifting in kilograms, rides in SI. Nothing here can add, change or delete data.";
+  "justmy.website, one person's health-data platform: the food log, body weight, rides and bikes, lifting " +
+  "sessions, daily watch measurements and the shopping list. Calendar dates are YYYY-MM-DD in the owner's timezone " +
+  "(America/Chicago). Units differ by module and each tool says its own: food in kcal and grams, body weight in " +
+  "pounds, lifting in kilograms, rides in SI. The `_save` tools add (no `id`) or change (with an `id`) one module's " +
+  "records, validated as the website validates them; `remove` hides a record (a soft delete, never permanent); " +
+  "measured numbers (a ride's, a watch day's, a lift's sets) can't be changed by any tool. Each write needs that " +
+  "module's write scope.";
 
 type McpEvent = Parameters<NonNullable<McpHandlerOptions["onEvent"]>>[0];
 

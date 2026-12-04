@@ -1,7 +1,8 @@
 # MCP surface
 
-How Claude reads justmy.website as a connector: one MCP endpoint, a small OAuth server in front of
-it, and read-only tools for every module. Issue #133. The spike that led here is `docs/archive/mcp-spike.md`.
+How Claude reaches justmy.website as a connector: one MCP endpoint, a small OAuth server in front of
+it, and read and write tools for every module. Issue #133 (reads); epic #148 and
+`docs/mcp-writes-spec.md` (writes). The spike that led here is `docs/archive/mcp-spike.md`.
 
 This is a **surface**, not a module (CONVENTIONS §1). It owns no domain data and no domain logic. It
 is also a **kernel departure** in auth (CONVENTIONS §2): a new kind of credential, and four
@@ -43,11 +44,13 @@ only. Rules, all in `src/lib/mcp/oauth.ts` and tested in `oauth.test.ts`:
   not fetched: it could only list redirect URIs, and the allowlist already refuses every one but
   Claude's.
 - **PKCE** with `S256` is required. There is no client secret.
-- **Scopes.** One read scope per module: `macros:read`, `weight:read`, `rides:read`, `lifting:read`,
-  `vitals:read`, `shopping:read`, `garage:read`. Anything else asked for is dropped. Asking for
-  nothing we offer means all of them. There is no write scope to ask for.
+- **Scopes.** A read and a write scope per module: `macros:read`, `weight:read`, `rides:read`,
+  `lifting:read`, `vitals:read`, `shopping:read`, `garage:read`, and the same seven with `:write`.
+  Anything else asked for is dropped. Asking for nothing we offer means all fourteen. A client may
+  ask for reads only and gets no write it didn't ask for.
 - **Resource** (RFC 8707). If sent, it must be this host's `/mcp`.
-- **Consent.** `/oauth/authorize` shows what will be readable and where the code goes. Rendering it
+- **Consent.** `/oauth/authorize` lists every scope, writes included, and where the code goes. With
+  a write scope it asks to "read and change" and says removing hides a record rather than erasing it. Rendering it
   changes nothing. Approve and Deny post to one server action, which checks the Clerk session and
   validates the request again before minting a code. A bad `client_id` or `redirect_uri` is shown on
   the page and never redirected; every other problem goes back to the redirect as an OAuth error.
@@ -88,9 +91,10 @@ separation structural: `/mcp` only looks in `oauth_grants`, the token API only l
 
 ## 4. Tools
 
-Each tool calls a module's own repo read function and returns the same JSON, with the same field
-names, as the token API route for that read. No tool writes. The scope check is in the one function
-that registers every tool (`reader` in `src/lib/mcp/tools.ts`), so a tool can't be added without one.
+Each read tool calls a module's own repo read function and returns the same JSON, with the same
+field names, as the token API route for that read. The write tools are §4b. The scope check is in the
+two functions that register every tool (`reader` and `writer` in `src/lib/mcp/tool-kit.ts`), so a
+tool can't be added without one.
 
 Where the API has a list route and a get-by-id route, one tool serves both: an `id` (or a single
 `date`) returns that one thing in the get route's shape; without it, the list route's shape.
@@ -136,17 +140,62 @@ shape, and when a number needs a question first (a ride over about 30 mph is pro
 drive). How to *act* on the data belongs in the skills.
 
 **The cost of the list.** Every tool's definition is sent with every conversation that has the
-connector on. The 21 read tools are about 22,600 characters (`tools.test.ts` holds a budget of
-23,000). Two things keep it down: dates and ids are validated by refinement instead of zod's built-in
-formats, which publish a 200-character regular expression per field, and list and get-by-id share a
-tool.
+connector on. Measured on 2026-12-04, the 21 read tools are 22,615 characters and the whole list,
+writes included, is 42,743 (`tools.test.ts` holds a budget of 44,000). Three things keep it down:
+dates and ids are validated by refinement instead of zod's built-in formats, which publish a
+200-character regular expression per field; list and get-by-id share a read tool, and add and change
+share a write tool; and the two audit records (a food's `labelBasis`, a batch's `basis`) are
+published as plain objects and validated by the module schema.
 
-Adding a tool: add its scope to `MCP_SCOPES` (and a consent label) only if it needs a new one, register
-it with `reader`, add a row here, and add it to the table in `tools.test.ts`. A grant holds the scopes
-it was approved with, so a new scope reaches an existing connection only when it is reconnected and
-approved again. A write tool would be a larger change than a tool: it needs a write scope, a decision
-about what the skills keep doing, and the write-path rule (`schema.parse` then `repo`, CONVENTIONS §5).
-That work is #144.
+Adding a read tool: register it with `reader`, add a row here, and add it to the table in
+`tools.test.ts`. Adding a write tool: register it with `writer` (§4b's rules), add a row to §4b and to
+the table in `writes.test.ts`. A grant holds the scopes it was approved with, so a new scope reaches
+an existing connection only when it is reconnected and approved again.
+
+## 4b. Write tools
+
+`src/lib/mcp/writes.ts`. Each one does what its API route does, in the same order: the module's own
+`schema.parse`, then the same `repo` function. Its published input is the module schema's own shape,
+spread from it (so a field can't be added to one and not the other), with dates and ids swapped for
+the light refinements, and it is **strict**: a misspelled or read-only field (`avgPowerWatts`,
+`tonnageKg`) is refused, never dropped. A `_save` tool adds without an `id` and changes with one;
+where a module only changes (rides, lifting sessions, macros entries) the `id` is required. A
+change with no fields is refused. A refusal from the schema or the repo (a whole-ride cut, a
+profile another bike holds, a finished batch, food and batch both linked) is an error result
+carrying the reason, where the route answers 400, 404 or 409.
+
+| Tool | Scope | Write path | Same as |
+|---|---|---|---|
+| `weight_save` | `weight:write` | `setWeight` (upsert by date), or `patchEntry` | `POST /api/weight/entries`, `PATCH /entries/{id}` |
+| `shopping_save` | `shopping:write` | `addItem`, or `patchItem` (`status` checks off) | `POST /api/shopping/items`, `PATCH /items/{id}` |
+| `rides_save` | `rides:write` | `updateRide`, then the garage tag refresh when the flag or cuts change | `PATCH /api/rides/{id}` |
+| `garage_bike_save` | `garage:write` | `createBike`, or `patchBike` | `POST /api/garage/bikes`, `PATCH /bikes/{id}` |
+| `garage_tag` | `garage:write` | `tagRide` (surface glue: reads the ride, copies its facts) | the garage page's tag control |
+| `garage_apply_rules` | `garage:write` | `applyBikeRules` (every ride through `attribute`) | the garage page's "Apply rules" |
+| `lifting_session_save` | `lifting:write` | `patchAnnotation` | `PATCH /api/lifting/sessions/{id}` |
+| `lifting_goal_set` | `lifting:write` | `setGoal` | `POST /api/lifting/goal` |
+| `lifting_pull` | `lifting:write` | `catchUp({ pages })`, 1 to 50 (Hevy, an outside service) | `POST /api/lifting/pull` |
+| `vitals_reprocess` | `vitals:write` | `normalizeGarminDay` of the stored payload, `upsertDay` | `POST /api/vitals/{date}/reprocess` |
+| `macros_log` | `macros:write` | `createEntries`, 1 to 100, all or nothing | `POST /api/macros/entries/batch` |
+| `macros_entry_save` | `macros:write` | `patchEntry` | `PATCH /api/macros/entries/{id}` |
+| `macros_food_save` | `macros:write` | `createFood`, or `patchFood` | `POST /api/macros/foods`, `PATCH /foods/{id}` |
+| `macros_batch_save` | `macros:write` | `createBatch`, or `patchBatch` (finish with `finishedOn`) | `POST /api/macros/batches`, `PATCH /batches/{id}` |
+| `macros_target_add` | `macros:write` | `createTargetProfile` | `POST /api/macros/target-profiles` |
+| `macros_usda_resolve` | `macros:write` | `resolveUsdaFood` (USDA, an outside service) | `POST /api/macros/usda/resolve` |
+| `remove` | the write scope of its `kind` | the module's soft delete: `weight_entry`, `shopping_item`, `ride`, `lifting_session`, `vitals_day` (by date), `macros_entry` | soft `DELETE` on each |
+
+**Annotations.** Every write tool is `readOnlyHint: false`. Only `remove` is `destructiveHint`, so
+claude.ai asks before it runs unless Curtis sets it to always allow: one switch, not seven. Only
+`lifting_pull` and `macros_usda_resolve` are `openWorldHint`.
+
+**Kept off the connector:** every hard delete, the machine routes (ride and vitals uploads, the Hevy
+webhook, the Siri weigh-in token, the panel), and writes no skill makes (deleting foods, batches,
+goals, target profiles or bikes; patching a goal or a target profile). Each needs a row here and a
+test to add.
+
+**The cross-module writes** (`garage_tag`, `garage_apply_rules`, and a ride's flag or cuts reaching
+its garage tag) use `src/lib/surfaces/garage-tagging.ts`, the same glue the web actions and
+`PATCH /api/rides/{id}` use.
 
 ## 5. Hosting notes
 
@@ -171,9 +220,11 @@ It works only against a dev server: production refuses loopback redirects.
 
 The automated tests are `src/lib/mcp/oauth.test.ts` (the rules), `src/app/oauth/endpoints.test.ts`
 (discovery, registration, malformed token requests), `src/app/mcp/route.test.ts` (no credential),
-`src/app/mcp/flow.test.ts` (everything a grant does and every way it ends) and
-`src/app/mcp/tools.test.ts` (every tool: its shape, its scope check, not-found, bad arguments). The
-last two run against the database and share `src/app/mcp/test-kit.ts`.
+`src/app/mcp/flow.test.ts` (everything a grant does and every way it ends),
+`src/app/mcp/tools.test.ts` (every read tool: its shape, its scope check, not-found, bad arguments)
+and `src/app/mcp/writes.test.ts` (every write tool: its scope, its round trip, its refusals; its rows
+are dated 1972 or named `test-mcp-writes …` and hard-deleted afterwards). The last three run against
+the database and share `src/app/mcp/test-kit.ts`.
 
 ## 7. Skills on the connector
 
@@ -185,10 +236,13 @@ connector is off, the skill says so and asks for it to be turned on, rather than
 | Skill | On the connector |
 |---|---|
 | `manage-health` | Yes (#143) |
-| Every other `manage-*` | Not yet: their writes have no tools (#144 to #147) |
+| `manage-macros`, `manage-weight`, `manage-shopping`, `manage-rides`, `manage-garage`, `manage-lifting`, `manage-vitals` | Yes (#144 to #146) |
+
+What remains of the old path is #147: whether `JMW_AGENT_TOKEN` still has a user, and whether any
+skills should merge.
 
 ## 8. Not done
 
 - Claude Code as a client (it needs a loopback redirect in production).
-- Any write.
+- Hard deletes, by design (§4b).
 - Fetching Client ID Metadata Documents, should a second client ever be allowed.

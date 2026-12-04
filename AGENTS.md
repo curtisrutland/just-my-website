@@ -26,8 +26,8 @@ Everything is private behind auth; there are no public reads.
   structurally rejected for hard DELETE). Take data down via soft-delete, not DELETE.
   Every other credential is **scoped and allowlisted**: the publisher and display env
   tokens, the DB-backed `device_tokens` (the kitchen panel, the iOS app), and the OAuth
-  grants of the MCP surface (`oauth_grants`, `docs/mcp.md`: read-only, accepted by `/mcp`
-  alone). Each is accepted only by the routes its doc names, never passes `requireBearer`,
+  grants of the MCP surface (`oauth_grants`, `docs/mcp.md`: a read and a write scope per
+  module, soft delete only, accepted by `/mcp` alone). Each is accepted only by the routes its doc names, never passes `requireBearer`,
   and can never hard DELETE. Widening any allowlist means a model-doc entry and a test.
 - **PATCH is the default modify verb.** Full-replace PUT is only for wholesale-document
   modules (there are none yet). Entry-style modules use POST/PATCH/soft-DELETE.
@@ -64,8 +64,9 @@ No interpretive module exists server-side yet; `manage-health` is the skill-laye
 (web, API, iOS app, panel) are not modules: they read and write any module through its own
 `schema` and `repo`. The local infographics renderer (`infographics/`, `docs/infographics.md`) is
 a read-only surface: token API `GET`s only, never the database, never a write. The MCP surface
-(`/mcp`, `docs/mcp.md`) is read-only too: its tools call module repo read functions and return what
-the matching API route returns. Its OAuth endpoints live outside `/api` because they cannot be
+(`/mcp`, `docs/mcp.md`) is how claude.ai reaches the platform: its read tools call module repo read
+functions and return what the matching API route returns, and its write tools run the same
+`schema.parse` and `repo` call as the matching route, soft delete only. Its OAuth endpoints live outside `/api` because they cannot be
 token-only.
 
 ## Work tracking

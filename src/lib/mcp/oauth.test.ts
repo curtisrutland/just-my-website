@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   MCP_SCOPES,
+  SCOPE_LABELS,
+  isWriteScope,
   authorizationServerMetadata,
   grantedScopes,
   isAllowedRedirect,
@@ -61,13 +63,24 @@ describe("where a code may be sent", () => {
 });
 
 describe("scopes", () => {
-  it("only read scopes exist, and no write scope can be asked into being", () => {
-    expect(MCP_SCOPES.every((scope) => scope.endsWith(":read"))).toBe(true);
-    expect(grantedScopes("weight:write shopping:write weight:read")).toEqual(["weight:read"]);
-    expect(grantedScopes("weight:write")).toEqual([...MCP_SCOPES]); // nothing we offer: the read-only default
+  it("a read and a write scope per module, every one labelled for the consent page", () => {
+    expect(MCP_SCOPES).toHaveLength(14);
+    for (const scope of MCP_SCOPES) expect(SCOPE_LABELS[scope], scope).toBeTruthy();
+    for (const module of ["macros", "weight", "rides", "lifting", "vitals", "shopping", "garage"]) {
+      expect(MCP_SCOPES).toContain(`${module}:read`);
+      expect(MCP_SCOPES).toContain(`${module}:write`);
+    }
+    expect(isWriteScope("weight:write")).toBe(true);
+    expect(isWriteScope("weight:read")).toBe(false);
   });
 
-  it("nothing asked, or only extras like offline_access, means every read scope", () => {
+  it("a client can ask for reads only, and gets no write it didn't ask for", () => {
+    expect(grantedScopes("weight:read shopping:read")).toEqual(["weight:read", "shopping:read"]);
+    expect(grantedScopes("weight:write weight:read")).toEqual(["weight:read", "weight:write"]);
+    expect(grantedScopes("weight:delete")).toEqual([...MCP_SCOPES]); // nothing we offer: the default
+  });
+
+  it("nothing asked, or only extras like offline_access, means every scope", () => {
     expect(grantedScopes(undefined)).toEqual([...MCP_SCOPES]);
     expect(grantedScopes("offline_access")).toEqual([...MCP_SCOPES]);
     expect(grantedScopes("rides:read  macros:read offline_access")).toEqual(["macros:read", "rides:read"]);

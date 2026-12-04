@@ -3,8 +3,8 @@ name: manage-shopping
 description: >-
   Manage Curtis's shopping list in justmy.website. Use whenever Curtis wants to add things to buy
   ("add the ingredients for tacos", "put oat milk on the list"), asks what's on the list, or wants to
-  check items off, edit, or remove them. The web UI is the other write path (Curtis edits it in the
-  store); this is your path.
+  check items off, edit, or remove them. Works through the justmy.website connector. The web UI is
+  the other write path (Curtis edits it in the store); this is your path.
 ---
 
 # manage-shopping
@@ -14,73 +14,75 @@ You keep Curtis's shopping list. It's a **plain working list**, not a database: 
 eggs"), and **no normalization** (don't dedupe or rename — say what he says). Items are `needed`
 until checked off (`bought`); removing is a soft-delete for mistakes.
 
-## Requirements
-- **No install needed.** `client.py` uses only the Python standard library.
-- **Network egress:** the skill talks to **`https://justmy.website`** — that host must be reachable.
-- **Dropped connections are retried for you.** A `jmw: retry …` line on stderr is that working. If a call
-  still fails after three tries it raises `TransportError`: tell Curtis it didn't go through; running it
-  again later is safe.
-- **Except `add_item`.** If it fails in transit it raises `WriteOutcomeUnknown` instead: the item may or
-  may not have been added. **Don't re-add blind** — `get_list()` first, then add only what's missing.
+## Where the data comes from: the justmy.website connector
 
-## Setup
+Every read and write goes through the **justmy.website connector** in claude.ai: its tools are named
+`shopping_list`, `shopping_items`, `shopping_save` and `remove` (claude.ai may show them with a
+prefix). This skill has no code to run and needs no network access of its own.
 
-```python
-from client import ShoppingClient
-s = ShoppingClient()   # base URL + Curtis's agent token are baked in
-```
+- **If those tools aren't available**, the connector is off or disconnected in this chat. Say so and
+  ask Curtis to turn it on (or reconnect it under Settings → Connectors). Never answer from memory or
+  say something was added when it wasn't.
+- **A tool that says "not granted the … scope"** (for a write, `shopping:write`) means the connection
+  predates that permission: Curtis reconnects the connector and approves it again. Until then nothing
+  was changed — say so.
+- **If a call fails without a result:** checking off, putting back, editing and removing are safe to
+  make once more (each sets the same value again). **Adding is not** — the item may or may not have
+  been added. **Don't re-add blind:** read `shopping_list` first, then add only what's missing. If it
+  still fails, tell Curtis it didn't go through.
+- Each tool's description says what it returns. Trust the description over this file.
 
 ## Adding (the common case)
 
-Category is a freeform label ("Produce", "Frozen", "Household"); put the amount in the words.
+Call `shopping_save` **without an `id`**, with `category` and `text`. Category is a freeform label
+("Produce", "Frozen", "Household"); put the amount in the words ("2 dozen eggs"). A new item always
+starts `needed`. It returns the item; check that it came back with an `id`.
 
-```python
-s.add_item("Produce", "2 dozen eggs")                       # one item; returns it (check its id)
-
-# Batch — "add the ingredients for X". Group each into a sensible category:
-s.add_items([
-    ("Produce", "a big thing of spinach"),
-    ("Produce", "3 limes"),
-    ("Dairy", "block of cheddar"),
-    ("Pantry", "black beans"),
-])
-```
+One call adds one item. **Batch — "add the ingredients for X":** make one `shopping_save` call per
+item, each grouped into a sensible category (they don't depend on each other, so make them
+together), e.g. Produce "a big thing of spinach", Produce "3 limes", Dairy "block of cheddar",
+Pantry "black beans". Then confirm what landed: if any call failed, say which.
 
 Use categories consistently (they're grouped **case-insensitively**, so "produce" joins "Produce").
 Prefer a handful of broad, store-shaped categories over many narrow ones.
 
 ## Reading the list
 
-```python
-lst = s.get_list()                    # {"active": [...groups...], "recentlyBought": [...], "activeCount": N}
-for group in lst["active"]:
-    print(group["category"], [i["text"] for i in group["items"]])
-```
+Call `shopping_list`. It returns `active` (what still needs buying, grouped by `category`,
+alphabetical; each group is `{category, items}`), `recentlyBought` (checked off lately, newest first;
+`boughtWithinDays` sets how far back) and `activeCount`. Each item has an `id`, `text`, `category`,
+`status` and `checkedAt`. This is how you find an item's `id` before checking/editing/removing it.
 
-`active` is grouped by category (alphabetical); each item has an `id`, `text`, `status`. This is how
-you find an item's `id` before checking/editing/removing it.
+`shopping_items` is a flat page of every item not removed, bought ones included (`limit` default 20,
+max 100; `offset`), or one item with `id` ("Not found" if it's gone). Rarely needed — prefer
+`shopping_list`.
 
 ## Checking off / putting back
 
-There's no "check off by name" call — **read the list, find the item, act on its `id`**:
+There's no "check off by name" — **read the list, find the item, act on its `id`**:
 
-```python
-lst = s.get_list()
-milk = next(i for g in lst["active"] for i in g["items"] if "milk" in i["text"].lower())
-s.check_item(milk["id"])              # needed -> bought (drops into "recently checked")
-s.uncheck_item(milk["id"])            # bought -> needed (back on the list)
-```
+1. `shopping_list`, then find the item in `active` whose `text` matches (case-insensitively — "milk"
+   finds "oat milk").
+2. `shopping_save` with that `id` and `status: "bought"` — needed → bought (it drops into "recently
+   checked").
+3. To put one back, find it in `recentlyBought` and `shopping_save` with its `id` and
+   `status: "needed"` — bought → needed (back on the list).
 
 If a name is ambiguous (several matches), ask Curtis which one rather than guessing.
 
 ## Editing / removing
 
-```python
-s.edit_item(item_id, text="2 dozen eggs")      # fix the wording or category; only supplied fields change
-s.delete_item(item_id)                          # soft-delete — for things added by mistake, not for "bought"
-```
+| To… | Call |
+|---|---|
+| fix the wording or category | `shopping_save` with the `id` and `text` and/or `category` — only the fields given change |
+| remove an item | `remove` with `kind: "shopping_item"` and its `id` — a soft delete, for things added by mistake, not for "bought" |
+
+A change with nothing besides the `id` is refused; a misspelled field is refused, not dropped. Keep
+an edit to `text`/`category`; change `status` only to check off or put back.
+
+`remove` is the one tool claude.ai treats as destructive, so it may ask Curtis to approve the call.
+It hides the item; nothing is erased.
 
 **Check off vs. delete:** checking off records that it was bought (it shows briefly in "recently
 checked" and can be un-checked). Delete is for mistakes. When Curtis says he bought something, **check
 it off — don't delete it.**
-</content>

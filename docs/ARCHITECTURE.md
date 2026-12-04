@@ -100,11 +100,12 @@ Deploys the Next app and runs the API routes as serverless functions. `vercel en
 populates `.env.local` for local dev. Production is live at
 [justmy.website](https://justmy.website).
 
-### The Skill + a Python client — Claude's door
-A **Skill** is a folder Claude loads (a `SKILL.md` instruction file plus a `client.py`) that
-teaches it *how and when* to use a tool. Here, the skill wraps the token API in a tiny Python
-client so Claude can log food or weight by calling `m.log_entry(...)` / `w.log_weight(...)`
-instead of hand-rolling HTTP. This is covered in depth in §4.
+### The Skill + the connector — Claude's door
+A **Skill** is a `SKILL.md` instruction file Claude loads that teaches it *how and when* to act.
+Here, each skill names the justmy.website connector's tools (the MCP surface, `docs/mcp.md`), so
+Claude logs food or weight by calling `macros_log` / `weight_save` instead of hand-rolling HTTP.
+(Until #148 each skill carried a Python client over the token API instead.) This is covered in
+depth in §4.
 
 **One-line mental model:** Next 16 on Vercel serves both a Clerk-gated **web UI** and a
 token-authenticated **HTTP API**; both read and write the same Neon/Postgres database through
@@ -205,7 +206,7 @@ src/app/api/{module}/**     # token API route handlers (thin)
 src/app/(app)/{module}/**   # Clerk-gated UI pages + server actions (thin)
 src/components/{module}/**  # module-specific UI components
 openapi/{module}.json       # OpenAPI fragment — GENERATED from schema.ts, never hand-written
-skills/manage-{module}/     # SKILL.md + client.py — Claude's door to this module's API
+skills/manage-{module}/     # SKILL.md — Claude's playbook; the connector's tools do the reads and writes
 ```
 
 The `weight` module is the smallest complete example; trace it end to end to see the whole
@@ -242,35 +243,27 @@ until it was fixed.)
 
 ### Why a skill, and what is it?
 
-The **skill** is what makes Claude a first-class writer instead of an afterthought. It has two
-parts:
+The **skill** is what makes Claude a first-class writer instead of an afterthought. Since #148 a
+skill is one file:
 
 - **`SKILL.md`** — a natural-language instruction file with a structured `description` that
   tells Claude *when* to reach for the tool ("whenever Curtis says what he ate…") and *how* to
   behave (parse the food, get real numbers from USDA when possible, log with an honest
   `confidence` and a `note`). It encodes the product's *values*, not just its API. The
   macro skill's whole job is to be **honest about fuzziness**, and the SKILL.md is where that
-  is taught.
-- **`client.py`** — a thin Python wrapper over the token API. It is deliberately built on the
-  **Python standard library only** (`urllib`, no `httpx`/`requests`) so it runs anywhere Claude
-  runs with zero `pip install`. The base URL and agent token are injected at build time by
-  `scripts/build-skills.mjs`, which replaces `__JMW_BASE_URL__` / `__JMW_AGENT_TOKEN__`
-  placeholders and zips the result under `skills/dist/` (git-ignored, because it contains the
-  secret).
-- **`jmw_transport.py`** — the HTTP layer every `client.py` calls, kept once in `skills/_shared/`
-  and copied into each skill by the build. It maps the API's error envelope to the skill's own
-  error class and retries dropped connections (Claude's cloud sandbox loses a few percent of TLS
-  handshakes at its outbound proxy). Reads, PATCHes, soft DELETEs, and POSTs the server upserts
-  are retried; a create POST that fails in transit raises `WriteOutcomeUnknown` instead, so the
-  agent reads back before writing again rather than risking a duplicate. Tests:
-  `npm run skills:test`.
+  is taught. It names the **justmy.website connector's** tools (the MCP surface, `docs/mcp.md`)
+  for every read and write.
+
+The connector does what each skill's Python client and baked-in agent token used to: it reaches the
+platform over OAuth, with a grant Curtis approved and can revoke, and needs no code execution or
+network access in claude.ai. `scripts/build-skills.mjs` zips each skill under `skills/dist/` and
+refuses one that still carries a token placeholder.
 
 So the flow for "I had a chicken thigh" is: Claude reads the conversation → the `manage-macros`
 skill fires → it optionally looks the food up in USDA FoodData Central, scales the macros,
-picks a `confidence`, writes a `note` → `client.py` `POST`s to `/api/macros/entries` with the
-agent token → the same Zod schema and repo that the web UI would use persist the row. The
-estimate lands in the exact same place, validated by the exact same rules, as anything Curtis
-could enter himself.
+picks a `confidence`, writes a `note` → it calls the connector's `macros_log` tool → the same Zod
+schema and repo that the web UI would use persist the row. The estimate lands in the exact same
+place, validated by the exact same rules, as anything Curtis could enter himself.
 
 **Why this three-part shape (API + skill + web) is the right call:** the token API is a stable,
 validated, machine contract; the skill is a *replaceable, values-carrying* adapter that turns

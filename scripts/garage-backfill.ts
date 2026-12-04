@@ -1,5 +1,5 @@
 import "../src/lib/db/load-env"; // must be first — sets DATABASE_URL before the db client evaluates
-import { rideFacts } from "../src/app/(app)/garage/facts";
+import { rideFacts } from "../src/lib/surfaces/garage-tagging";
 import { attribute, createBike, createRideTag, listBikes, tagsForActivities } from "../src/lib/garage/repo";
 import { bikeCreateSchema, rideTagCreateSchema } from "../src/lib/garage/schema";
 import { listRides } from "../src/lib/rides/repo";

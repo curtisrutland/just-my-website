@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MCP_SCOPES, type McpScope } from "@/lib/mcp/oauth";
+import { MCP_READ_SCOPES, MCP_SCOPES, type McpScope } from "@/lib/mcp/oauth";
 import { MAX_RESULT_CHARS, NOT_FOUND, toResult } from "@/lib/mcp/tools";
 import { mcpTestKit } from "./test-kit";
 
@@ -59,24 +59,25 @@ beforeAll(async () => {
 });
 
 describe("the tool list", () => {
-  it("is exactly the tools this file knows, all read-only", () => {
-    expect(listed.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort());
-    expect(listed.every((t) => t.annotations.readOnlyHint)).toBe(true);
+  it("the read tools are exactly the tools this file knows, all read-only", () => {
+    // The write tools (readOnlyHint false) have their own file, writes.test.ts.
+    const reads = listed.filter((t) => t.annotations.readOnlyHint);
+    expect(reads.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort());
     // Only the USDA search reaches outside the platform.
-    expect(listed.filter((t) => t.annotations.openWorldHint).map((t) => t.name)).toEqual(["macros_usda_search"]);
+    expect(reads.filter((t) => t.annotations.openWorldHint).map((t) => t.name)).toEqual(["macros_usda_search"]);
   });
 
-  it("no tool can write: nothing is named like a write, and every scope is a read scope", () => {
-    expect(listed.filter((t) => /(create|add|log|set|update|patch|delete|remove|write)/.test(t.name))).toEqual([]);
-    expect(MCP_SCOPES.every((scope) => scope.endsWith(":read"))).toBe(true);
-    expect(new Set(TOOLS.map((t) => t.scope))).toEqual(new Set(MCP_SCOPES));
+  it("every read tool needs a read scope, and every read scope has a tool", () => {
+    expect(TOOLS.every((t) => t.scope.endsWith(":read"))).toBe(true);
+    expect(new Set(TOOLS.map((t) => t.scope))).toEqual(new Set(MCP_READ_SCOPES));
   });
 
   it("stays small enough to carry in every conversation", () => {
     // Every description is sent whenever the connector is on (#148). This is a budget, not a truth:
-    // raise it on purpose, with a reason, not by accident. 22,000 → 23,000 for `rides_stats` (#143).
+    // raise it on purpose, with a reason, not by accident. 22,000 → 23,000 for `rides_stats` (#143);
+    // → 44,000 for the 17 write tools (docs/mcp-writes-spec.md): 42,743 measured, reads 22,615 of it.
     const size = JSON.stringify(listed).length;
-    expect(size).toBeLessThan(23_000);
+    expect(size).toBeLessThan(44_000);
   });
 
   it("the descriptions say what a reader can't guess: units, what is summed, how to read zones", () => {
@@ -156,7 +157,7 @@ describe("each tool answers in its route's shape", () => {
 
 describe("refusals", () => {
   it("every tool refuses a grant that lacks its scope, and says how to fix it", async () => {
-    for (const scope of MCP_SCOPES) {
+    for (const scope of MCP_READ_SCOPES) {
       const others = MCP_SCOPES.filter((s) => s !== scope);
       const { access_token } = await connect([...others]);
       for (const spec of TOOLS.filter((t) => t.scope === scope)) {
