@@ -296,7 +296,7 @@ missing, and adding no cross-module scores. There is no cross-module write path 
 
 None exists server-side yet. The interpretive module that does exist lives in the skill layer:
 **`manage-health`**, a read-only aggregator that assembles a unified daily/weekly view over the
-health modules by calling their token-API read endpoints — module field names verbatim, no new
+health modules through the claude.ai connector's read tools (`docs/mcp.md`) — module field names verbatim, no new
 metrics, no writes, plus a `gaps` list of factual absences. Surfaces (web, API, iOS app, panel)
 aren't modules at all: they read and write any module through its own schema and repo. The full
 rules, with the five limits, are `docs/CONVENTIONS.md` §9.

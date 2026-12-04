@@ -33,6 +33,12 @@ const TOOLS: { name: string; scope: McpScope; args: Record<string, unknown>; key
   { name: "rides_list", scope: "rides:read", args: { from: "1971-03-01", to: "1971-03-02", limit: 1 }, keys: PAGE_KEYS },
   { name: "rides_detail", scope: "rides:read", args: { id: randomUUID() } },
   { name: "rides_weekly", scope: "rides:read", args: { weeks: 1 }, keys: ["weeks"] },
+  {
+    name: "rides_stats",
+    scope: "rides:read",
+    args: { period: "1971-03" },
+    keys: ["bikes", "buckets", "byBike", "byType", "comparison", "hasUntagged", "hrZones", "leftOut", "logStartsOn", "period", "previousTotals", "slice", "startHour", "suspect", "totals", "types", "typesFrom", "weekday"],
+  },
   { name: "lifting_sessions", scope: "lifting:read", args: { from: "1971-03-01", to: "1971-03-02", limit: 1 }, keys: ["count", "goal", "items", "limit", "offset"] },
   { name: "lifting_goal", scope: "lifting:read", args: { history: true, limit: 1 }, keys: PAGE_KEYS },
   { name: "lifting_lift", scope: "lifting:read", args: { templateId: "test-mcp-no-such-lift" }, keys: ["points", "templateId", "title"] },
@@ -68,9 +74,9 @@ describe("the tool list", () => {
 
   it("stays small enough to carry in every conversation", () => {
     // Every description is sent whenever the connector is on (#148). This is a budget, not a truth:
-    // raise it on purpose, with a reason, not by accident.
+    // raise it on purpose, with a reason, not by accident. 22,000 → 23,000 for `rides_stats` (#143).
     const size = JSON.stringify(listed).length;
-    expect(size).toBeLessThan(22_000);
+    expect(size).toBeLessThan(23_000);
   });
 
   it("the descriptions say what a reader can't guess: units, what is summed, how to read zones", () => {
@@ -84,6 +90,7 @@ describe("the tool list", () => {
       weight_entries: ["in pounds"],
       rides_list: ["30 mph", "ask before", "`hrZoneHighBoundary` is the 6 upper limits", "metres per second"],
       rides_weekly: ["recorded drive"],
+      rides_stats: ["30 mph", "never summed", "riding only", "`garage:read`"],
       lifting_sessions: ["kilograms"],
       lifting_lift: ["kilograms"],
       vitals_days: ["in seconds", "never zero"],
@@ -124,6 +131,18 @@ describe("each tool answers in its route's shape", () => {
   it("lifting_goal: the goal in force, or null", async () => {
     const goal = JSON.parse((await tool(full, "lifting_goal", { on: "1971-03-01" })).text);
     expect(goal === null || typeof goal.statement === "string").toBe(true);
+  });
+
+  it("rides_stats: bikes only for a grant that may read the garage, as the API does", async () => {
+    const withGarage = JSON.parse((await tool(full, "rides_stats", { period: "1971-03" })).text);
+    expect(withGarage.typesFrom).toBe("bike");
+    expect(Array.isArray(withGarage.bikes)).toBe(true);
+    const { access_token } = await connect(["rides:read"]);
+    const ridesOnly = JSON.parse((await tool(access_token, "rides_stats", { period: "1971-03", bike: "untagged" })).text);
+    expect(ridesOnly.typesFrom).toBe("profile");
+    expect(ridesOnly.bikes).toBeNull();
+    expect(ridesOnly.byBike).toBeNull();
+    expect(ridesOnly.slice.bikeIgnored).toBe(true);
   });
 
   it("pages default to 20 and never exceed what was asked", async () => {
@@ -189,6 +208,8 @@ describe("refusals", () => {
       ["macros_batches", { status: "stale" }],
       ["weight_rollup", { window: 3 }],
       ["garage_rides", { bikeId: "123" }],
+      ["rides_stats", { period: "last month" }],
+      ["rides_stats", { type: "road" }],
     ];
     for (const [name, args] of bad) {
       const answer = await tool(full, name, args);

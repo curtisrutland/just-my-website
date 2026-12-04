@@ -41,7 +41,10 @@ for (const name of SKILLS) {
   const sources = readdirSync(srcDir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && !isIgnored(entry.name))
     .map((entry) => join(srcDir, entry.name));
-  for (const file of SHARED) {
+  // A skill with no client.py runs on the claude.ai connector (#148): it gets no transport and no
+  // token, and must not carry a placeholder that would have been filled with one.
+  const onConnector = !existsSync(join(srcDir, "client.py"));
+  for (const file of onConnector ? [] : SHARED) {
     if (existsSync(join(srcDir, file))) {
       console.error(`${srcDir}/${file} shadows skills/_shared/${file} — delete the per-skill copy.`);
       process.exit(1);
@@ -49,6 +52,10 @@ for (const name of SKILLS) {
     sources.push(join("skills/_shared", file));
   }
   for (const src of sources) {
+    if (onConnector && readFileSync(src, "utf8").includes("__JMW_AGENT_TOKEN__")) {
+      console.error(`${src} asks for the agent token, but ${name} runs on the connector and must not hold one.`);
+      process.exit(1);
+    }
     const content = readFileSync(src, "utf8")
       .replaceAll("__JMW_BASE_URL__", baseUrl)
       .replaceAll("__JMW_AGENT_TOKEN__", token);
@@ -56,6 +63,6 @@ for (const name of SKILLS) {
   }
   // Package the skill folder into a zip for upload to claude.ai (SKILL.md at manage-macros/ root).
   execSync(`zip -r -q "${name}.zip" "${name}"`, { cwd: distRoot });
-  console.log(`Built skill "${name}" → ${outDir} (+ ${join(distRoot, `${name}.zip`)})`);
+  console.log(`Built skill "${name}"${onConnector ? " (connector, no token)" : ""} → ${outDir} (+ ${join(distRoot, `${name}.zip`)})`);
 }
 console.log(`Base URL: ${baseUrl}`);
