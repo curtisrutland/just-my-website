@@ -8,6 +8,7 @@ import {
   type AssignedBy,
   type BikeWindow,
   type BikeCreate,
+  type BikeKind,
   type BikePatch,
   type RideFacts,
   type RideTagCreate,
@@ -52,6 +53,7 @@ function toBikeView(row: GarageBike, profiles: string[], totals: Totals): BikeVi
     modelYear: row.modelYear,
     note: row.note,
     retiredOn: row.retiredOn,
+    kind: (row.kind as BikeKind | null) ?? null,
     profiles,
     ...totals,
     createdAt: row.createdAt.toISOString(),
@@ -187,6 +189,7 @@ export async function createBike(input: BikeCreate): Promise<BikeView> {
     model: input.model,
     modelYear: input.modelYear,
     note: input.note ?? null,
+    kind: input.kind ?? null,
   });
   if (add.length) {
     await db.batch([insertBike, db.insert(garageProfile).values(add.map((profile) => ({ profile, bikeId: id })))]);
@@ -207,7 +210,7 @@ export async function patchBike(id: string, patch: BikePatch): Promise<BikeView 
   if (patch.name !== undefined) await assertNameFree(patch.name, id);
 
   const set: Partial<typeof garageBike.$inferInsert> = {};
-  for (const key of ["name", "brand", "model", "modelYear", "note", "retiredOn"] as const) {
+  for (const key of ["name", "brand", "model", "modelYear", "note", "retiredOn", "kind"] as const) {
     if (patch[key] !== undefined) (set as Record<string, unknown>)[key] = patch[key];
   }
   const retiring = patch.retiredOn != null && row.retiredOn == null;

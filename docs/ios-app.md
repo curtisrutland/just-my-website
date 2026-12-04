@@ -598,7 +598,9 @@ view, built from the same numbers.
 `GET /api/rides/stats?period=&type=&bike=` (`rides:read`; bike fields need `garage:read`).
 
 - `period`: `YYYY-MM`, `YYYY` or `all`; default the current month (America/Chicago).
-- `type`: `mountain | gravel | road | bmx | other`. `bike`: a bike id or `untagged` (ignored, and
+- `type`: `mtb | gravel_road | bmx | other`. **A ride's type is its bike's kind** (the garage's
+  `kind`, decided 2026-12-03); a ride with no bike, or a caller without `garage:read`, falls back to
+  the watch profile, and `typesFrom` says which. `bike`: a bike id or `untagged` (ignored, and
   reported as ignored, without `garage:read`).
 
 The response (`rideStatsSchema` in `src/lib/rides/schema.ts`; OpenAPI and the Swift client are
@@ -608,9 +610,10 @@ generated from it):
 |---|---|
 | `period` | `{kind, param, from, to, inProgress, previousParam, nextParam}` (`nextParam` null when the next period is in the future) |
 | `comparison` | `{from, to, partial}` or null: the same days of the period before while one is in progress; null before the log began; `partial` when it starts before the first ride |
-| `slice` | `{type, bike}` as applied |
+| `typesFrom` | `bike` (tagged rides typed by their bike's kind) or `profile` (no garage access: every ride by its watch profile) |
+| `slice` | `{type, bike, bikeIgnored}` as applied |
 | `totals`, `previousTotals` | `{rides, distanceMeters, movingSeconds, totalAscentMeters, days}`; `previousTotals` null with no comparison |
-| `types` | the ride types, fixed order, each `{key, label, slot}` (`slot` = its color, 1–4, or `other`) |
+| `types` | the ride types (MTB, Gravel/Road, BMX, Other), fixed order, each `{key, label, slot}` (`slot` = its color, 1–3, or null for Other) |
 | `bikes` | `{id, name, slot}` by garage order (5th on fold into `other`), or null without `garage:read` |
 | `buckets` | the chart's columns, empty ones included: `{key, from, to, byType: {key: Totals}, byBike: {id \| "other": Totals} \| null}` |
 | `byType`, `byBike` | the breakdowns, biggest first by distance (the phone re-sorts by its metric) |

@@ -1331,6 +1331,13 @@ extension Components {
             }
             /// - Remark: Generated from `#/components/schemas/RideStats/comparison`.
             public var comparison: Components.Schemas.RideStats.ComparisonPayload?
+            /// - Remark: Generated from `#/components/schemas/RideStats/typesFrom`.
+            @frozen public enum TypesFromPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case bike = "bike"
+                case profile = "profile"
+            }
+            /// - Remark: Generated from `#/components/schemas/RideStats/typesFrom`.
+            public var typesFrom: Components.Schemas.RideStats.TypesFromPayload
             /// - Remark: Generated from `#/components/schemas/RideStats/slice`.
             public struct SlicePayload: Codable, Hashable, Sendable {
                 /// - Remark: Generated from `#/components/schemas/RideStats/slice/type`.
@@ -1780,6 +1787,7 @@ extension Components {
             ///   - period:
             ///   - logStartsOn:
             ///   - comparison:
+            ///   - typesFrom:
             ///   - slice:
             ///   - totals:
             ///   - previousTotals:
@@ -1798,6 +1806,7 @@ extension Components {
                 period: Components.Schemas.RideStats.PeriodPayload,
                 logStartsOn: Swift.String? = nil,
                 comparison: Components.Schemas.RideStats.ComparisonPayload? = nil,
+                typesFrom: Components.Schemas.RideStats.TypesFromPayload,
                 slice: Components.Schemas.RideStats.SlicePayload,
                 totals: Components.Schemas.StatsTotals,
                 previousTotals: Components.Schemas.RideStats.PreviousTotalsPayload? = nil,
@@ -1816,6 +1825,7 @@ extension Components {
                 self.period = period
                 self.logStartsOn = logStartsOn
                 self.comparison = comparison
+                self.typesFrom = typesFrom
                 self.slice = slice
                 self.totals = totals
                 self.previousTotals = previousTotals
@@ -1835,6 +1845,7 @@ extension Components {
                 case period
                 case logStartsOn
                 case comparison
+                case typesFrom
                 case slice
                 case totals
                 case previousTotals
@@ -1929,9 +1940,8 @@ extension Components {
         }
         /// - Remark: Generated from `#/components/schemas/RideTypeKey`.
         @frozen public enum RideTypeKey: String, Codable, Hashable, Sendable, CaseIterable {
-            case mountain = "mountain"
-            case gravel = "gravel"
-            case road = "road"
+            case mtb = "mtb"
+            case gravelRoad = "gravel_road"
             case bmx = "bmx"
             case other = "other"
         }

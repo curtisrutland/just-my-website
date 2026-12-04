@@ -490,7 +490,8 @@ export function registerTools(server: McpServer): void {
     scope: "garage:read",
     title: "Bikes",
     description:
-      "The owner's bikes: `name`, `brand`, `model`, `modelYear`, the device `profiles` that mean this bike, and " +
+      "The owner's bikes: `name`, `brand`, `model`, `modelYear`, `kind` (`mtb`, `gravel_road` or `bmx`, or null " +
+      "when not set: a ride's type is its bike's kind), the device `profiles` that mean this bike, and " +
       "totals from the rides tagged to it: `rides`, `movingSeconds`, `distanceMeters` (metres) and `lastRiddenOn`. " +
       "With `from` and `to`, the totals cover only rides in that window. Retired bikes are left out unless " +
       "`includeRetired` is true. With `id`, returns that one bike; otherwise `items`. The totals come from the " +

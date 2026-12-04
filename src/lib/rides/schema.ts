@@ -273,7 +273,8 @@ export const statsTotalsSchema = z.object({
   days: z.number().int(),
 });
 
-export const rideTypeKeySchema = z.enum(["mountain", "gravel", "road", "bmx", "other"]);
+/** A ride's type: its bike's kind (MTB, Gravel/Road, BMX), or "other" when unknown. */
+export const rideTypeKeySchema = z.enum(["mtb", "gravel_road", "bmx", "other"]);
 
 /** The stats query: a period and an optional slice. Unknown values fall back (period → this month). */
 export const rideStatsQuerySchema = z.object({
@@ -316,6 +317,12 @@ export const rideStatsSchema = z.object({
   logStartsOn: calendarDate.nullable(),
   /** What the totals are compared with: the same days of the period before while one is in progress. Null before the log began, and for 'all'. */
   comparison: z.object({ from: calendarDate, to: calendarDate, partial: z.boolean() }).nullable(),
+  /**
+   * Where the ride types came from: "bike" (each tagged ride's bike kind; untagged rides fall back
+   * to the profile) or "profile" (the caller can't read the garage, so every ride's watch profile,
+   * which can't tell bikes apart).
+   */
+  typesFrom: z.enum(["bike", "profile"]),
   /** The slice as applied. `bikeIgnored` when a bike was asked for without garage:read. */
   slice: z.object({ type: rideTypeKeySchema.nullable(), bike: z.string().nullable(), bikeIgnored: z.boolean() }),
   totals: statsTotalsSchema,

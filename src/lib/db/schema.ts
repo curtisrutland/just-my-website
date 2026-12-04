@@ -766,6 +766,9 @@ export const garageBike = pgTable(
     modelYear: integer("model_year").notNull(),
     note: text("note"),
     retiredOn: date("retired_on", { mode: "string" }),
+    // What kind of bike: mtb | gravel_road | bmx. A ride's type in the stats comes from its bike's
+    // kind (not the watch profile, which says nothing reliable about the bike). Null = not set.
+    kind: text("kind"),
   },
   (t) => [uniqueIndex("garage_bike_name_key").on(sql`lower(${t.name})`).where(sql`${t.deletedAt} is null`)]
 );

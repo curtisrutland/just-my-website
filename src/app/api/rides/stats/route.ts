@@ -10,7 +10,7 @@ import { rideStatsQuerySchema } from "@/lib/rides/schema";
  * GET /api/rides/stats — how much riding in a period, sliced by ride type and bike: the same view
  * the web `/rides/stats` page renders, built by the same function (docs/ios-app.md §11).
  *  - `period` — 'YYYY-MM', 'YYYY' or 'all'; default the current month
- *  - `type`   — mountain | gravel | road | bmx | other
+ *  - `type`   — mtb | gravel_road | bmx | other (a ride's type is its bike's kind; see `typesFrom`)
  *  - `bike`   — a bike id or 'untagged'
  *
  * Needs `rides:read`. The bike fields are garage data, so they come back only to a caller that also

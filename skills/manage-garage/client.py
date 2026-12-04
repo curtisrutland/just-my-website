@@ -51,6 +51,10 @@ class GarageError(RuntimeError):
     """Raised when the API returns an error envelope, or a bike name doesn't resolve."""
 
 
+# What kind of bike (the API's bikeKindSchema): the riding stats group rides by it.
+_BIKE_KINDS = {"mtb", "gravel_road", "bmx"}
+
+
 def _facts(ride: dict) -> dict:
     """The ride facts a garage tag copies in, from a rides-API ride."""
     return {
@@ -113,21 +117,28 @@ class GarageClient:
         return self._request("GET", f"/garage/bikes/{bike_id}", params={"from": from_, "to": to})
 
     def create_bike(self, brand: str, model: str, model_year: int, *, name: Optional[str] = None,
-                    profiles: Optional[list[str]] = None, note: Optional[str] = None) -> dict:
+                    profiles: Optional[list[str]] = None, note: Optional[str] = None,
+                    kind: Optional[str] = None) -> dict:
         """Add a bike. `name` (the nickname) defaults to the model. `profiles` are the device
-        activity profiles that mean this bike (a profile names at most one bike). Not retried on a
-        dropped connection: if it raises WriteOutcomeUnknown, `list_bikes()` before trying again."""
-        body = {"brand": brand, "model": model, "modelYear": model_year, "name": name, "profiles": profiles, "note": note}
+        activity profiles that mean this bike (a profile names at most one bike). `kind` is
+        "mtb" | "gravel_road" | "bmx": the riding stats group rides by their bike's kind. Not retried
+        on a dropped connection: if it raises WriteOutcomeUnknown, `list_bikes()` before trying again."""
+        if kind is not None and kind not in _BIKE_KINDS:
+            raise GarageError(f"kind must be one of {sorted(_BIKE_KINDS)}: got {kind!r}")
+        body = {"brand": brand, "model": model, "modelYear": model_year, "name": name, "profiles": profiles, "note": note, "kind": kind}
         return self._request("POST", "/garage/bikes", body={k: v for k, v in body.items() if v is not None})
 
     def update_bike(self, bike: str, **fields: Any) -> dict:
-        """Edit a bike: name, brand, model, modelYear, note, profiles (REPLACES the set — removing a
-        profile also removes the rule tags it made), retiredOn ('YYYY-MM-DD' retires it: its rules go,
-        its rides stay; None un-retires)."""
-        allowed = {"name", "brand", "model", "modelYear", "note", "profiles", "retiredOn"}
+        """Edit a bike: name, brand, model, modelYear, note, kind ("mtb" | "gravel_road" | "bmx", or
+        None to unset: it groups the bike's rides in the stats), profiles (REPLACES the set — removing
+        a profile also removes the rule tags it made), retiredOn ('YYYY-MM-DD' retires it: its rules
+        go, its rides stay; None un-retires)."""
+        allowed = {"name", "brand", "model", "modelYear", "note", "profiles", "retiredOn", "kind"}
         unknown = set(fields) - allowed
         if unknown:
             raise GarageError(f"unknown field(s) {sorted(unknown)}; writable: {sorted(allowed)}")
+        if fields.get("kind") is not None and fields["kind"] not in _BIKE_KINDS:
+            raise GarageError(f"kind must be one of {sorted(_BIKE_KINDS)}: got {fields['kind']!r}")
         return self._request("PATCH", f"/garage/bikes/{self._bike_id(bike)}", body=fields)
 
     def _bike_id(self, bike: str) -> str:

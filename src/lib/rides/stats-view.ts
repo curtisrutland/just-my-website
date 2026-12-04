@@ -32,7 +32,8 @@ import type { RideStatsQuery, RideStatsView, RideView } from "./types";
 
 /** What a surface hands over from the garage: the bikes and which bike each ride was on. */
 export type StatsBikes = {
-  bikes: { id: string; name: string; createdAt: string; retiredOn: string | null }[];
+  /** `kind` (mtb | gravel_road | bmx | null) is what each bike's rides count as. */
+  bikes: { id: string; name: string; createdAt: string; retiredOn: string | null; kind: string | null }[];
   /** ride id → bike id, for tagged rides. */
   tagOf: Map<string, string>;
 };
@@ -61,10 +62,17 @@ export function buildRideStats(rides: RideView[], query: RideStatsQuery, today: 
     return id !== "untagged" && (slotOf.get(id) ?? Infinity) < BIKE_SLOTS ? id : "other";
   };
 
+  // A ride's type: its bike's kind when it's tagged to a bike with one; the profile otherwise.
+  const kindOf = new Map(bikeOrder.map((b) => [b.id, isRideType(b.kind ?? undefined) ? (b.kind as RideType) : null]));
+  const typeOf = (r: RideView): RideType => {
+    const bikeId = garage?.tagOf.get(r.id);
+    return (bikeId && kindOf.get(bikeId)) || rideType(r);
+  };
+
   const type: RideType | null = isRideType(query.type) ? query.type : null;
   const bikeKnown = !!query.bike && (query.bike === "untagged" || slotOf.has(query.bike));
   const bike = garage && bikeKnown ? query.bike! : null;
-  const sliced = (r: RideView) => (!type || rideType(r) === type) && (!bike || bikeOf(r) === bike);
+  const sliced = (r: RideView) => (!type || typeOf(r) === type) && (!bike || bikeOf(r) === bike);
   const within = (from: string, to: string) => (r: RideView) => r.localDate >= from && r.localDate <= to;
 
   const inPeriod = all.filter((r) => sliced(r) && within(period.from, period.to)(r));
@@ -88,7 +96,7 @@ export function buildRideStats(rides: RideView[], query: RideStatsQuery, today: 
       key: b.key,
       from: b.from,
       to: b.to,
-      byType: record(groupTotals(rs, (r) => rideType(r) as string)),
+      byType: record(groupTotals(rs, (r) => typeOf(r) as string)),
       byBike: garage ? record(groupTotals(rs, bikeKeyOf)) : null,
     };
   });
@@ -112,6 +120,7 @@ export function buildRideStats(rides: RideView[], query: RideStatsQuery, today: 
     },
     logStartsOn,
     comparison,
+    typesFrom: garage ? "bike" : "profile",
     slice: { type, bike, bikeIgnored: !!query.bike && !bike },
     totals: counted.length ? totals(counted) : { ...NO_TOTALS },
     previousTotals,
@@ -119,7 +128,7 @@ export function buildRideStats(rides: RideView[], query: RideStatsQuery, today: 
     bikes: garage ? bikeOrder.map((b, i) => ({ id: b.id, name: b.name, slot: i < BIKE_SLOTS ? i + 1 : null, retired: b.retiredOn != null })) : null,
     hasUntagged: garage ? all.some((r) => !garage.tagOf.has(r.id)) : null,
     buckets,
-    byType: byDistance(groupTotals(counted, rideType)),
+    byType: byDistance(groupTotals(counted, typeOf)),
     byBike: garage ? byDistance(groupTotals(counted, bikeKeyOf)) : null,
     weekday: byWeekday(counted),
     startHour: byStartHour(counted),

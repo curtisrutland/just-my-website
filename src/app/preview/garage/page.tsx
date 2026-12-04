@@ -18,6 +18,7 @@ const bike = (id: string, name: string, brand: string, model: string, profiles: 
   modelYear: 2026,
   note: null,
   retiredOn,
+  kind: null,
   profiles,
   rides,
   movingSeconds: hours * 3600,

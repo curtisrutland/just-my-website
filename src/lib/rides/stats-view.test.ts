@@ -40,7 +40,7 @@ describe("buildRideStats: periods and comparison", () => {
     expect(v.comparison).toEqual({ from: "2026-10-01", to: "2026-10-31", partial: false });
     expect(v.previousTotals?.rides).toBe(1);
     expect(v.buckets).toHaveLength(30);
-    expect(v.buckets[1].byType).toEqual({ mountain: expect.objectContaining({ rides: 2 }) });
+    expect(v.buckets[1].byType).toEqual({ mtb: expect.objectContaining({ rides: 2 }) });
     expect(v.buckets[0].byType).toEqual({});
   });
 
@@ -82,6 +82,7 @@ describe("buildRideStats: bikes come from the caller, or not at all", () => {
     name,
     createdAt: `2026-0${i + 1}-01T00:00:00.000Z`,
     retiredOn: null,
+    kind: null as string | null,
   }));
   const rA = ride("2026-11-02");
   const rE = ride("2026-11-03");
@@ -109,5 +110,38 @@ describe("buildRideStats: bikes come from the caller, or not at all", () => {
     expect(buildRideStats([rA, rE, rU], { period: "2026-11", bike: bikes[4].id }, TODAY, garage).totals.rides).toBe(1);
     expect(buildRideStats([rA, rE, rU], { period: "2026-11", bike: "untagged" }, TODAY, garage).totals.rides).toBe(1);
     expect(buildRideStats([rA], { period: "2026-11", bike: "nope" }, TODAY, garage).slice.bikeIgnored).toBe(true);
+  });
+});
+
+describe("buildRideStats: a ride's type is its bike's kind, not its watch profile", () => {
+  const checkpoint = { id: "20000000-0000-4000-8000-000000000001", name: "Checkpoint", createdAt: "2026-01-01T00:00:00.000Z", retiredOn: null, kind: "gravel_road" };
+  const modelC = { id: "20000000-0000-4000-8000-000000000002", name: "Model C", createdAt: "2026-02-01T00:00:00.000Z", retiredOn: null, kind: "bmx" };
+  const unset = { id: "20000000-0000-4000-8000-000000000003", name: "Mystery", createdAt: "2026-03-01T00:00:00.000Z", retiredOn: null, kind: null };
+  // Recorded on the MTB profile, ridden on the Checkpoint / the Model C / a bike with no kind; one untagged.
+  const onCheckpoint = ride("2026-11-02", { subSport: "mountain", sportProfileName: "MTB" });
+  const onModelC = ride("2026-11-03", { subSport: "mountain", sportProfileName: "MTB" });
+  const onUnset = ride("2026-11-04", { subSport: "bmx", sportProfileName: "BMX" });
+  const untagged = ride("2026-11-05", { subSport: "generic", sportProfileName: "Bike" });
+  const all = [onCheckpoint, onModelC, onUnset, untagged];
+  const garage: StatsBikes = {
+    bikes: [checkpoint, modelC, unset],
+    tagOf: new Map([[onCheckpoint.id, checkpoint.id], [onModelC.id, modelC.id], [onUnset.id, unset.id]]),
+  };
+  const types = (v: ReturnType<typeof buildRideStats>) => Object.fromEntries(v.byType.map((t) => [t.key, t.totals.rides]));
+
+  it("uses the bike's kind for tagged rides; the profile only for an untagged ride or a bike with no kind", () => {
+    const v = buildRideStats(all, { period: "2026-11" }, TODAY, garage);
+    expect(v.typesFrom).toBe("bike");
+    // Checkpoint (MTB profile) → gravel_road; untagged Bike profile → gravel_road; Model C (MTB) → bmx;
+    // the no-kind bike's BMX-profile ride → bmx by its profile.
+    expect(types(v)).toEqual({ gravel_road: 2, bmx: 2 });
+    expect(buildRideStats(all, { period: "2026-11", type: "gravel_road" }, TODAY, garage).totals.rides).toBe(2);
+    expect(buildRideStats(all, { period: "2026-11", type: "mtb" }, TODAY, garage).totals.rides).toBe(0);
+  });
+
+  it("without the garage every ride falls back to its profile, and says so", () => {
+    const v = buildRideStats(all, { period: "2026-11" }, TODAY, null);
+    expect(v.typesFrom).toBe("profile");
+    expect(types(v)).toEqual({ mtb: 2, bmx: 1, gravel_road: 1 });
   });
 });

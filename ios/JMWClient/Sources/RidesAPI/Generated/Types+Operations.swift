@@ -2444,13 +2444,12 @@ public enum Operations {
                 public var period: Swift.String?
                 /// - Remark: Generated from `#/paths/api/rides/stats/GET/query/type`.
                 @frozen public enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
-                    case mountain = "mountain"
-                    case gravel = "gravel"
-                    case road = "road"
+                    case mtb = "mtb"
+                    case gravelRoad = "gravel_road"
                     case bmx = "bmx"
                     case other = "other"
                 }
-                /// slice to one ride type
+                /// slice to one ride type: a ride's type is its bike's kind (the profile only when the ride has no bike, or without garage:read; see typesFrom)
                 ///
                 /// - Remark: Generated from `#/paths/api/rides/stats/GET/query/type`.
                 public var _type: Operations.GetApiRidesStats.Input.Query._TypePayload?
@@ -2462,7 +2461,7 @@ public enum Operations {
                 ///
                 /// - Parameters:
                 ///   - period: 'YYYY-MM', 'YYYY' or 'all'; default the current month (America/Chicago)
-                ///   - _type: slice to one ride type
+                ///   - _type: slice to one ride type: a ride's type is its bike's kind (the profile only when the ride has no bike, or without garage:read; see typesFrom)
                 ///   - bike: slice to one bike id, or 'untagged' (needs garage:read)
                 public init(
                     period: Swift.String? = nil,

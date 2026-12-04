@@ -56,6 +56,7 @@ The usual columns on every table: `id` (uuid), `createdAt`, `updatedAt`, nullabl
 - `brand`, `model` (text, required), `modelYear` (integer, required). The UI's "make" is `brand`.
 - `note` (text, nullable).
 - `retiredOn` (date, nullable): sold or gone. A retired bike keeps its rides, loses its profile rules, and is offered for no new tags.
+- `kind` (text, nullable; added 2026-12-03): `mtb`, `gravel_road` or `bmx`. What the bike is. The riding stats type each ride by its bike's kind, because the watch profile can't say which bike was ridden. Set: Neuron 6 and Roscoe 8 `mtb`, Checkpoint ALR4 `gravel_road`, Model C `bmx`.
 
 ### `garage_profile`: the auto-tag rules
 

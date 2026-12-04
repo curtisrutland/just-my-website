@@ -116,7 +116,7 @@ describe("response contract — the iOS allowlist", () => {
     const weekly = await expectContract(ridesWeekly(req("/api/rides/weekly")), weeklyStatsSchema);
     expect(weekly.weeks.length).toBeGreaterThan(0);
     // Riding stats: a finished month, a year, all time, and a slice, each against the published schema.
-    for (const q of ["period=2026-11", "period=2026", "period=all", "period=2026-11&type=mountain"]) {
+    for (const q of ["period=2026-11", "period=2026", "period=all", "period=2026-11&type=mtb"]) {
       const stats = await expectContract(ridesStats(req(`/api/rides/stats?${q}`)), rideStatsSchema);
       expect(stats.bikes).not.toBeNull();
     }

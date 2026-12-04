@@ -120,6 +120,13 @@
       "when": 1796316302673,
       "tag": "0016_ride_cuts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796328714748,
+      "tag": "0017_garage_bike_kind",
+      "breakpoints": true
     }
   ]
 }

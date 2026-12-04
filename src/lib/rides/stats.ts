@@ -16,32 +16,38 @@ export const PLAUSIBLE_MAX_SPEED_MPS = 13.4;
 
 // --- Ride types ---
 
-export type RideType = "mountain" | "gravel" | "road" | "bmx" | "other";
+/**
+ * The three kinds of riding (Curtis, 2026-12-03): MTB, Gravel/Road (one category: the watch
+ * profile can't tell road from gravel on one bike), BMX. "other" is a ride whose kind is unknown.
+ * A ride's type is its BIKE's kind (the garage's `kind`), joined by the stats view; the profile
+ * mapping below is only the fallback for a ride with no bike, or a caller that can't read the garage.
+ */
+export type RideType = "mtb" | "gravel_road" | "bmx" | "other";
 
 /** Fixed order: it is also each type's color slot, so a filter never repaints the survivors. */
 export const RIDE_TYPES: { key: RideType; label: string }[] = [
-  { key: "mountain", label: "Mountain" },
-  { key: "gravel", label: "Gravel" },
-  { key: "road", label: "Road" },
+  { key: "mtb", label: "MTB" },
+  { key: "gravel_road", label: "Gravel/Road" },
   { key: "bmx", label: "BMX" },
   { key: "other", label: "Other" },
 ];
 
 /**
- * The ride type from the device's sub-sport: `MTB` and `MOUNTAIN` profiles both record `mountain`;
- * the generic `Bike` profile records `generic`, which is road riding on this rider's devices.
+ * The FALLBACK ride type, from the device's sub-sport: `mountain` (the MTB and MOUNTAIN profiles)
+ * → MTB; `gravelCycling` (GRAVEL) and `generic` (the Bike profile) → Gravel/Road; `bmx` → BMX. The
+ * profile says which profile was picked, not which bike was ridden (MTB was used on the Checkpoint
+ * and the Model C), so the bike's kind always wins when the ride is tagged.
  */
 export function rideType(r: Pick<RideView, "subSport">): RideType {
   switch (r.subSport) {
     case "mountain":
     case "downhill":
-      return "mountain";
+      return "mtb";
     case "gravelCycling":
     case "gravel_cycling":
-      return "gravel";
     case "generic":
     case "road":
-      return "road";
+      return "gravel_road";
     case "bmx":
       return "bmx";
     default:

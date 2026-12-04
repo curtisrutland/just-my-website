@@ -14,7 +14,7 @@ import {
   patchRideTag,
   tagsForActivities,
 } from "./repo";
-import type { RideFacts } from "./schema";
+import { bikePatchSchema, type RideFacts } from "./schema";
 
 /**
  * Integration test against live Neon. Test bikes are named `__test__…` and claim `__T_…` profiles,
@@ -65,6 +65,17 @@ describe("bikes", () => {
   it("refuses a duplicate nickname (case-insensitive) and a profile another bike claims", async () => {
     await expectRefusal(createBike({ name: `${T}MODEL A`, brand: "x", model: "y", modelYear: 2026 }), 409);
     await expectRefusal(createBike({ name: `${T}other`, brand: "x", model: "y", modelYear: 2026, profiles: [`${P}one`] }), 409);
+  });
+});
+
+describe("bike kind", () => {
+  it("is set on create, changed or cleared by a patch, and refused when unknown", async () => {
+    const bike = await createBike({ name: `${T}kind`, brand: "x", model: "y", modelYear: 2026, kind: "gravel_road" });
+    expect(bike.kind).toBe("gravel_road");
+    expect((await patchBike(bike.id, { kind: "mtb" }))!.kind).toBe("mtb");
+    expect((await patchBike(bike.id, { kind: null }))!.kind).toBeNull();
+    expect((await createBike({ name: `${T}no kind`, brand: "x", model: "y", modelYear: 2026 })).kind).toBeNull();
+    expect(bikePatchSchema.safeParse({ kind: "road" }).success).toBe(false);
   });
 });
 

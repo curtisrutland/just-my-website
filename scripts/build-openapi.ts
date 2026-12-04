@@ -747,7 +747,7 @@ const ridesSpec = {
           "Totals with the period before beside them, totals over time split by type and bike, breakdowns, time by weekday and start hour, and time in heart-rate zones. Cut-adjusted; rides marked excludeFromStats are listed in leftOut, never summed. Needs rides:read; the bike fields are garage data and come back only to a caller that also holds garage:read (null otherwise, and a bike slice is ignored). Device tokens: rides:read (+ garage:read).",
         parameters: [
           { name: "period", in: "query", schema: { type: "string" }, description: "'YYYY-MM', 'YYYY' or 'all'; default the current month (America/Chicago)" },
-          { name: "type", in: "query", schema: { type: "string", enum: ["mountain", "gravel", "road", "bmx", "other"] }, description: "slice to one ride type" },
+          { name: "type", in: "query", schema: { type: "string", enum: ["mtb", "gravel_road", "bmx", "other"] }, description: "slice to one ride type: a ride's type is its bike's kind (the profile only when the ride has no bike, or without garage:read; see typesFrom)" },
           { name: "bike", in: "query", schema: { type: "string" }, description: "slice to one bike id, or 'untagged' (needs garage:read)" },
         ],
         responses: { "200": { description: "Riding stats", content: { "application/json": { schema: { $ref: "#/components/schemas/RideStats" } } } }, ...errorResponses },

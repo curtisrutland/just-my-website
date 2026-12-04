@@ -33,7 +33,7 @@ function message(e: unknown): string {
   throw e;
 }
 
-export type BikeForm = { name: string; brand: string; model: string; modelYear: string; note: string; profiles: string };
+export type BikeForm = { name: string; brand: string; model: string; modelYear: string; note: string; profiles: string; kind: string };
 
 const profileList = (raw: string) => raw.split(/[,\s]+/).map((p) => p.trim()).filter(Boolean);
 
@@ -48,6 +48,7 @@ export async function saveBikeAction(id: string | null, form: BikeForm): Promise
       modelYear: Number(form.modelYear),
       note: form.note.trim() || null,
       profiles: profileList(form.profiles),
+      kind: form.kind || null,
     };
     if (id) await patchBike(id, bikePatchSchema.parse(fields));
     else await createBike(bikeCreateSchema.parse(fields));
