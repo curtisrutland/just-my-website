@@ -1022,6 +1022,75 @@ extension Components {
             public typealias SuggestedCutsPayload = [Components.Schemas.RideDetail.SuggestedCutsPayloadPayload]
             /// - Remark: Generated from `#/components/schemas/RideDetail/suggestedCuts`.
             public var suggestedCuts: Components.Schemas.RideDetail.SuggestedCutsPayload
+            /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload`.
+            public struct JumpsPayloadPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/offsetSeconds`.
+                public var offsetSeconds: Swift.Double
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/at`.
+                public var at: Foundation.Date
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/lat`.
+                public var lat: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/lon`.
+                public var lon: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/distanceMeters`.
+                public var distanceMeters: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/hangTimeSeconds`.
+                public var hangTimeSeconds: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/score`.
+                public var score: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/speedMps`.
+                public var speedMps: Swift.Double?
+                /// - Remark: Generated from `#/components/schemas/RideDetail/JumpsPayload/doubtful`.
+                public var doubtful: Swift.Bool
+                /// Creates a new `JumpsPayloadPayload`.
+                ///
+                /// - Parameters:
+                ///   - offsetSeconds:
+                ///   - at:
+                ///   - lat:
+                ///   - lon:
+                ///   - distanceMeters:
+                ///   - hangTimeSeconds:
+                ///   - score:
+                ///   - speedMps:
+                ///   - doubtful:
+                public init(
+                    offsetSeconds: Swift.Double,
+                    at: Foundation.Date,
+                    lat: Swift.Double? = nil,
+                    lon: Swift.Double? = nil,
+                    distanceMeters: Swift.Double? = nil,
+                    hangTimeSeconds: Swift.Double? = nil,
+                    score: Swift.Double? = nil,
+                    speedMps: Swift.Double? = nil,
+                    doubtful: Swift.Bool
+                ) {
+                    self.offsetSeconds = offsetSeconds
+                    self.at = at
+                    self.lat = lat
+                    self.lon = lon
+                    self.distanceMeters = distanceMeters
+                    self.hangTimeSeconds = hangTimeSeconds
+                    self.score = score
+                    self.speedMps = speedMps
+                    self.doubtful = doubtful
+                }
+                public enum CodingKeys: String, CodingKey {
+                    case offsetSeconds
+                    case at
+                    case lat
+                    case lon
+                    case distanceMeters
+                    case hangTimeSeconds
+                    case score
+                    case speedMps
+                    case doubtful
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RideDetail/jumps`.
+            public typealias JumpsPayload = [Components.Schemas.RideDetail.JumpsPayloadPayload]
+            /// - Remark: Generated from `#/components/schemas/RideDetail/jumps`.
+            public var jumps: Components.Schemas.RideDetail.JumpsPayload
             /// Creates a new `RideDetail`.
             ///
             /// - Parameters:
@@ -1060,6 +1129,7 @@ extension Components {
             ///   - updatedAt:
             ///   - stream:
             ///   - suggestedCuts:
+            ///   - jumps:
             public init(
                 id: Swift.String,
                 name: Swift.String? = nil,
@@ -1095,7 +1165,8 @@ extension Components {
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date,
                 stream: Components.Schemas.RideDetail.StreamPayload? = nil,
-                suggestedCuts: Components.Schemas.RideDetail.SuggestedCutsPayload
+                suggestedCuts: Components.Schemas.RideDetail.SuggestedCutsPayload,
+                jumps: Components.Schemas.RideDetail.JumpsPayload
             ) {
                 self.id = id
                 self.name = name
@@ -1132,6 +1203,7 @@ extension Components {
                 self.updatedAt = updatedAt
                 self.stream = stream
                 self.suggestedCuts = suggestedCuts
+                self.jumps = jumps
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -1169,6 +1241,7 @@ extension Components {
                 case updatedAt
                 case stream
                 case suggestedCuts
+                case jumps
             }
         }
         /// - Remark: Generated from `#/components/schemas/WeeklyStats`.

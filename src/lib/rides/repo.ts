@@ -1,14 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { and, count, desc, eq, gte, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
-import { ride, rideStream, type Ride } from "@/lib/db/schema";
+import { ride, rideJump, rideStream, type Ride, type RideJump } from "@/lib/db/schema";
 import { suggestCuts, VEHICLE_MPS, type Cut, type CutFacts, type DeviceFacts } from "./cuts";
+import { isDoubtfulJump } from "./jumps";
 import type { FitRide } from "./schema";
-import type { RecordedFacts, RideDetail, RideStreamView, RideView, TimeInHrZone, WeeklyStats } from "./types";
+import type {
+  RecordedFacts,
+  RideDetail,
+  RideJumpView,
+  RideStreamView,
+  RideView,
+  TimeInHrZone,
+  WeeklyStats,
+} from "./types";
 
 /**
- * Rides repo — the ONLY place `ride` / `ride_stream` are touched (CONVENTIONS §1). Reads
+ * Rides repo — the ONLY place `ride` / `ride_stream` / `ride_jump` are touched (CONVENTIONS §1). Reads
  * exclude soft-deleted rows. The fact columns are written by exactly two paths — ingest and
  * reprocess — both fed by `fitRideSchema.parse`d input; the surfaces can only ever reach
  * `patchRide` (name/note) and the delete pair.
@@ -91,6 +100,32 @@ export function rideToView(row: Ride): RideView {
   };
 }
 
+/**
+ * The jumps as read: time order, each marked doubtful or not (jumps.ts), leaving out any inside a
+ * cut (a jump during the drive home is noise, and the cut ride is what was ridden).
+ */
+export function jumpsToView(rows: RideJump[], startedAt: Date, cuts: Cut[] | null): RideJumpView[] {
+  const t0 = startedAt.getTime();
+  return rows
+    .filter((j) => !(cuts ?? []).some((c) => j.offsetSeconds >= c.startSeconds && j.offsetSeconds < c.endSeconds))
+    .sort((a, b) => a.offsetSeconds - b.offsetSeconds)
+    .map((j) => ({
+      offsetSeconds: j.offsetSeconds,
+      at: new Date(t0 + j.offsetSeconds * 1000).toISOString(),
+      lat: j.lat,
+      lon: j.lon,
+      distanceMeters: j.distanceMeters,
+      hangTimeSeconds: j.hangTimeSeconds,
+      score: j.score,
+      speedMps: j.speedMps,
+      doubtful: isDoubtfulJump(j),
+    }));
+}
+
+/** The jump rows to insert for a ride (none → no insert: an empty VALUES list is a SQL error). */
+const jumpInserts = (rideId: string, jumps: FitRide["jumps"]) =>
+  jumps.length ? [db.insert(rideJump).values(jumps.map((j) => ({ rideId, ...j })))] : [];
+
 // --- Dedupe + ingest writes (fed only by fitRideSchema-validated input) ---
 
 /**
@@ -115,10 +150,10 @@ export async function findExisting(
   return rows[0] ?? null;
 }
 
-/** Insert the ride + its stream as one transaction (`db.batch`). Returns the persisted row. */
+/** Insert the ride + its stream + its jumps as one transaction (`db.batch`). Returns the persisted row. */
 export async function createRideFromFit(parsed: FitRide, blobKey: string): Promise<Ride> {
   const id = randomUUID();
-  const { stream, ...facts } = parsed;
+  const { stream, jumps, ...facts } = parsed;
   await db.batch([
     db.insert(ride).values({ id, ...facts, blobKey }),
     db.insert(rideStream).values({
@@ -126,20 +161,21 @@ export async function createRideFromFit(parsed: FitRide, blobKey: string): Promi
       resolutionSeconds: stream.resolutionSeconds,
       data: stream.data,
     }),
+    ...jumpInserts(id, jumps),
   ]);
   const rows = await db.select().from(ride).where(eq(ride.id, id)).limit(1);
   return rows[0];
 }
 
 /**
- * Reprocess: rewrite every fact column + rebuild the stream in place (same row id), from a
+ * Reprocess: rewrite every fact column + rebuild the stream and the jumps in place (same row id), from a
  * fresh decode of the SAME raw file. The human layer (name/note) and identity (fileHash,
  * blobKey) are untouched — exactly as a Hevy re-pull never touches the annotation.
  */
 export async function reprocessRide(id: string, parsed: FitRide): Promise<Ride | null> {
   const existing = await getRideRow(id);
   if (!existing) return null;
-  const { stream, fileHash: _fileHash, ...facts } = parsed;
+  const { stream, jumps, fileHash: _fileHash, ...facts } = parsed;
   await db.batch([
     db.update(ride).set(facts).where(eq(ride.id, id)),
     db.delete(rideStream).where(eq(rideStream.rideId, id)),
@@ -148,6 +184,8 @@ export async function reprocessRide(id: string, parsed: FitRide): Promise<Ride |
       resolutionSeconds: stream.resolutionSeconds,
       data: stream.data,
     }),
+    db.delete(rideJump).where(eq(rideJump.rideId, id)),
+    ...jumpInserts(id, jumps),
   ]);
   return getRideRow(id);
 }
@@ -193,7 +231,8 @@ async function getRideRow(id: string): Promise<Ride | null> {
 }
 
 /**
- * The detail read. The stream rides along only when asked for (it's the heavy part).
+ * The detail read. The stream rides along only when asked for (it's the heavy part); the jumps
+ * always do (a few dozen rows at most).
  * `suggestedCuts` (the drive detector) needs the stream too, so it's read whenever a suggestion is
  * possible: the ride was never reviewed (`cuts` null) and the DEVICE's top speed reaches vehicle
  * speed (no 10 s bucket can be faster than the device's maximum, so slower rides skip the read).
@@ -203,17 +242,21 @@ export async function getRide(id: string, { includeStream = false } = {}): Promi
   if (!row) return null;
   const mightSuggest = row.cuts == null && (row.maxSpeedMps ?? 0) >= VEHICLE_MPS;
   let stream: RideStreamView | null = null;
-  if (includeStream || mightSuggest) {
-    const streams = await db.select().from(rideStream).where(eq(rideStream.rideId, id)).limit(1);
-    if (streams[0]) {
-      stream = {
-        resolutionSeconds: streams[0].resolutionSeconds,
-        data: streams[0].data as RideStreamView["data"],
-      };
-    }
+  const [streams, jumpRows] = await Promise.all([
+    includeStream || mightSuggest
+      ? db.select().from(rideStream).where(eq(rideStream.rideId, id)).limit(1)
+      : Promise.resolve([]),
+    db.select().from(rideJump).where(eq(rideJump.rideId, id)).orderBy(asc(rideJump.offsetSeconds)),
+  ]);
+  if (streams[0]) {
+    stream = {
+      resolutionSeconds: streams[0].resolutionSeconds,
+      data: streams[0].data as RideStreamView["data"],
+    };
   }
   const suggestedCuts = mightSuggest ? suggestCuts(stream, null) : [];
-  return { ...rideToView(row), stream: includeStream ? stream : null, suggestedCuts };
+  const jumps = jumpsToView(jumpRows, row.startedAt, (row.cuts as Cut[] | null) ?? null);
+  return { ...rideToView(row), stream: includeStream ? stream : null, suggestedCuts, jumps };
 }
 
 /**

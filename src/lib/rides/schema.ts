@@ -41,6 +41,17 @@ export const rideStreamSchema = z.object({
   data: streamDataSchema,
 });
 
+/** One jump from the Edge's `jump` message, normalized (jumps.ts): seconds from start, degrees, SI. */
+export const fitJumpSchema = z.object({
+  offsetSeconds: z.number().nonnegative(),
+  lat: z.number().min(-90).max(90).nullable(),
+  lon: z.number().min(-180).max(180).nullable(),
+  distanceMeters: z.number().nonnegative().nullable(),
+  hangTimeSeconds: z.number().nonnegative().nullable(),
+  score: z.number().nullable(),
+  speedMps: z.number().nonnegative().nullable(),
+});
+
 /**
  * The normalized decode of one single-session FIT activity. Nearly everything is nullable —
  * honesty about what a given device captured (a watch ride has no power; a trainer ride no GPS).
@@ -81,6 +92,8 @@ export const fitRideSchema = z.object({
   // The decoded session message verbatim — where unmodeled numbers survive.
   rawSession: z.record(z.string(), z.unknown()).nullable(),
   stream: rideStreamSchema,
+  // Every jump the device detected (Garmin Edge MTB rides); [] when the file has none.
+  jumps: z.array(fitJumpSchema),
 });
 
 export type FitRide = z.infer<typeof fitRideSchema>;
@@ -236,13 +249,36 @@ export const rideStreamViewSchema = z.object({
 });
 
 /**
+ * One jump the device detected (Garmin Edge, MTB profile). `distanceMeters` is the device's own
+ * speed × hang time, not a separate measurement. `doubtful`: computed on read, true when the hang
+ * time is under 0.34 s or the speed under 5 mph. The Edge counts rollers as jumps, so totals and
+ * "best jump" should leave doubtful ones out.
+ */
+export const rideJumpSchema = z.object({
+  /** Seconds from `startedAt`, the stream's clock. */
+  offsetSeconds: z.number(),
+  /** ISO 8601 instant (UTC). */
+  at: isoInstant,
+  lat: z.number().nullable(),
+  lon: z.number().nullable(),
+  distanceMeters: z.number().nullable(),
+  hangTimeSeconds: z.number().nullable(),
+  /** Garmin's per-jump score (about 50–95 on these rides): its own measure of the jump, not a fitness score. */
+  score: z.number().nullable(),
+  speedMps: z.number().nullable(),
+  doubtful: z.boolean(),
+});
+
+/**
  * Full ride — the detail read. `stream` is included only when the read asks for it (`?streams=1`).
- * `suggestedCuts`: drives the detector found that aren't cut yet; always [] once a ride is reviewed
+ * `jumps` is always included (it's small). `suggestedCuts`: drives the detector found that aren't cut yet; always [] once a ride is reviewed
  * (`cuts` is an array). A suggestion is never applied on its own: ask the rider first.
  */
 export const rideDetailSchema = rideViewSchema.extend({
   stream: rideStreamViewSchema.nullable(),
   suggestedCuts: z.array(cutViewSchema),
+  /** Every jump the device detected, in time order, leaving out any inside a cut. [] when none. */
+  jumps: z.array(rideJumpSchema),
 });
 
 /** `GET /api/rides`: a page of rides. */

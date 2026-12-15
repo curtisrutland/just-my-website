@@ -9,6 +9,7 @@ import { ft, hms, mdLong, mi, mph, rideTag, rideTitle, watts } from "./format";
 import { positionAt, type PlaybackSpeed } from "./playback";
 import { PlaybackBar } from "./PlaybackBar";
 import { RideCharts } from "./RideCharts";
+import { JumpsPanel } from "./JumpsPanel";
 import { RideMap } from "./RideMap";
 import { CutPanel, type Shade } from "./CutPanel";
 import { ZoneBar } from "./ZoneBar";
@@ -17,7 +18,7 @@ const mono = "var(--font-mono)";
 
 /**
  * The ride detail (Rides.dc.html §RIDE DETAIL): header with click-to-name, the stat band, the
- * zone histogram, the effort charts, the route map, and the note — every section rendering only
+ * zone histogram, the effort charts, the route map, the jumps (#162), and the note — every section rendering only
  * when its data exists (a trainer ride simply has no map section; a watch ride no power tile).
  * The ONLY writable things on this page are `name`, `note` and the exclude-from-stats flag —
  * everything else is the meter's.
@@ -58,6 +59,7 @@ export function RideDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [excluded, setExcludedLocal] = useState(ride.excludeFromStats);
   const [pickRange, setPickRange] = useState<{ from: number; to: number } | null>(null);
+  const [selectedJump, setSelectedJump] = useState<number | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedNote = useRef(ride.note ?? "");
 
@@ -129,6 +131,14 @@ export function RideDetail({
     setNoteSaved(true);
     if (savedTimer.current) clearTimeout(savedTimer.current);
     savedTimer.current = setTimeout(() => setNoteSaved(false), 1600);
+  };
+
+  // A jump selected in the list or on the map: highlight both and park the playhead on it.
+  const selectJump = (i: number) => {
+    setSelectedJump(i);
+    setPlaying(false);
+    setHoverT(null);
+    if (canPlay) setPlayheadT(Math.min(ride.jumps[i].offsetSeconds, duration));
   };
 
   const toggleExcluded = () => {
@@ -309,9 +319,18 @@ export function RideDetail({
               {ride.distanceMeters != null ? `gps · ${mi(ride.distanceMeters)} mi` : "gps"}
             </span>
           </div>
-          <RideMap stream={stream} playhead={playheadPos} cuts={cutRanges} />
+          <RideMap
+            stream={stream}
+            playhead={playheadPos}
+            cuts={cutRanges}
+            jumps={ride.jumps}
+            selectedJump={selectedJump}
+            onSelectJump={selectJump}
+          />
         </section>
       )}
+
+      <JumpsPanel jumps={ride.jumps} selected={selectedJump} onSelect={selectJump} />
 
       {/* note — the one editorial element on the page */}
       <section style={{ marginTop: 26, border: "1px solid var(--color-border)", borderRadius: "var(--radius)", background: "var(--color-surface-raised)", padding: "14px 16px" }}>

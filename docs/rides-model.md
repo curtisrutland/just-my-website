@@ -194,6 +194,31 @@ Size honesty: a 5-hour ride at 10s ≈ 1,800 points ≈ low hundreds of KB of js
 fine at one-user scale, and kept out of the `ride` row so list reads never drag it along.
 (The real 44-minute file: 1,582 records → ~260 stream points.)
 
+### `ride_jump` — the jumps the device detected (rebuilt on reprocess, #162)
+
+The Garmin Edge writes a `jump` message per detected jump on `cycling/mountain` rides (the
+Instinct 3 watch and the Edge's gravel profile write none). Same lifecycle as `ride_stream`: a
+**projection of the raw file**, rebuilt wholesale by reprocess, `id` + `createdAt` only,
+cascade-deleted with the ride. One row per jump:
+
+- `rideId` (uuid, FK → `ride.id` cascade), `offsetSeconds` (real, seconds from `startedAt`, the
+  stream's clock). Index (`rideId`, `offsetSeconds`).
+- `lat`, `lon` (double precision, degrees; nullable).
+- `distanceMeters`, `hangTimeSeconds`, `score`, `speedMps` (real, nullable).
+
+Measured on all 16 Edge files (2026-12-15, 80 jumps on 7 rides): every jump has a timestamp and a
+position. `distance` equals `enhancedSpeed × hangTime` exactly on all 80, so it is the device's
+arithmetic, not a third measurement. `height` is NaN on all 80 and `rotations` never appears:
+neither is modeled (the Blob keeps them). Hang time comes in 8 ms steps and floors at 0.320 s
+(7 jumps sit exactly there), which looks like the detection minimum. `score` is Garmin's per-jump
+score (49–95): a measure of one jump, not a fitness score, so it is stored and shown.
+
+**Doubtful jumps** — the Edge counts rollers as jumps. `doubtful` is **computed on read**
+(`src/lib/rides/jumps.ts`, never stored, so tuning needs no reprocess): hang time under
+**0.34 s** or speed under **5 mph**. That flags 20 of the 80 (18 under 0.34 s, 2 under 5 mph). Rule only, no per-jump override.
+Surfaces count and rank the real ones and show the doubtful ones dimmed, apart
+("17 jumps · +4 doubtful"). Jumps inside a cut are left out of the read entirely.
+
 ---
 
 ## Derived — computed in `repo`, never stored
@@ -278,7 +303,10 @@ a parser improvement back-fills history (e.g. if v1 skipped a field the SDK expo
   reporting ingested / deduped / failed. **Ride detail** is where the care goes: stat band,
   effort charts from the stream (power/HR/elevation over time), **the route map (v1)** —
   Leaflet + OSM tiles over the stream's lat/lon, simply absent for indoor rides — and inline
-  `name`/`note` editing, plus the "leave out of totals" toggle. **Stats** (`/rides/stats`, added
+  `name`/`note` editing, plus the "leave out of totals" toggle. **Jumps** (#162, Edge MTB rides):
+  markers on the map (orange; doubtful ones hollow grey) and a list below it (time, ft, s of air,
+  score, mph) with the count and the best real jump; a row and its marker select each other and
+  park the playhead on that moment. **Stats** (`/rides/stats`, added
   2026-12-03): how much riding in a month, a year or all time, sliced by ride type and by bike
   (garage tags, joined by the page as a surface). **A ride's type is its bike's kind** (the
   garage's `kind`: MTB, Gravel/Road, BMX; decided 2026-12-03): the watch profile says which

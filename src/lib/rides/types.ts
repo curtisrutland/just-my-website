@@ -4,6 +4,7 @@ import type {
   cutViewSchema,
   recordedSchema,
   rideDetailSchema,
+  rideJumpSchema,
   rideStatsQuerySchema,
   rideStatsSchema,
   statsTotalsSchema,
@@ -36,6 +37,9 @@ export type IngestResult = {
   /** True when the file (or the same activity from the same device) was already ingested. */
   deduped: boolean;
 };
+
+/** One jump as read (the detail view): see `rideJumpSchema`. */
+export type RideJumpView = z.infer<typeof rideJumpSchema>;
 
 export type CutView = z.infer<typeof cutViewSchema>;
 export type RecordedFacts = z.infer<typeof recordedSchema>;
