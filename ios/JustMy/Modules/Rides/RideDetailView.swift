@@ -13,6 +13,9 @@ struct RideDetailView: View {
     @Environment(\.api) private var api
     @State private var loader = Loader<RideDetail>()
     @State private var replaying = false
+    /// The jump picked in the list or on the map; Replay opens at it.
+    @State private var selectedJump: Int?
+    @State private var replayStart: Double = 0
 
     init(summary: RideSummary) {
         self.init(id: summary.id, title: summary.title)
@@ -25,44 +28,59 @@ struct RideDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                if let failure = loader.failure {
-                    StatusBanner(failure: failure, loadedAt: loader.loadedAt)
-                }
-                if let ride = loader.value {
-                    let track = RideTrack(ride)
-                    if let track, track.hasRoute {
-                        RouteMap(route: track.route)
+        ScrollViewReader { scroller in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    if let failure = loader.failure {
+                        StatusBanner(failure: failure, loadedAt: loader.loadedAt)
+                    }
+                    if let ride = loader.value {
+                        let track = RideTrack(ride)
+                        if let track, track.hasRoute {
+                            RouteMap(route: track.route, jumps: ride.jumps, selectedJump: selectedJump) { i in
+                                selectedJump = i
+                                withAnimation { scroller.scrollTo("jump-\(i)", anchor: .center) }
+                            }
                             .frame(height: 240)
                             .clipShape(.rect(cornerRadius: 26))
                             .overlay(alignment: .bottomTrailing) {
-                                Button { replaying = true } label: { Label("Replay", systemImage: "play.fill") }
+                                Button { replayStart = 0; replaying = true } label: { Label("Replay", systemImage: "play.fill") }
                                     .buttonStyle(.glass)
                                     .padding(12)
                             }
-                    }
-                    SummaryCard(ride: ride, indoor: !(track?.hasRoute ?? false))
-                    if let zones = HRZones(seconds: ride.timeInHrZone?.value1.timeInHrZone, boundaries: ride.timeInHrZone?.value1.hrZoneHighBoundary) {
-                        ZonesSection(zones: zones)
-                    }
-                    if let track {
-                        OverTheRide(track: track, canReplay: track.hasRoute) { replaying = true }
-                    }
-                    if let note = ride.note {
-                        VStack(alignment: .leading, spacing: 8) {
-                            SectionTitle("Note").padding(.horizontal, 16)
-                            Card { Text(note) }
+                            .id("map")
                         }
+                        SummaryCard(ride: ride, indoor: !(track?.hasRoute ?? false))
+                        if let zones = HRZones(seconds: ride.timeInHrZone?.value1.timeInHrZone, boundaries: ride.timeInHrZone?.value1.hrZoneHighBoundary) {
+                            ZonesSection(zones: zones)
+                        }
+                        if !ride.jumps.isEmpty {
+                            JumpsSection(jumps: ride.jumps, selected: selectedJump, canReplay: track?.hasRoute ?? false) { i in
+                                selectedJump = i
+                                withAnimation { scroller.scrollTo("map", anchor: .top) }
+                            } replay: { t in
+                                replayStart = t
+                                replaying = true
+                            }
+                        }
+                        if let track {
+                            OverTheRide(track: track, canReplay: track.hasRoute) { replayStart = 0; replaying = true }
+                        }
+                        if let note = ride.note {
+                            VStack(alignment: .leading, spacing: 8) {
+                                SectionTitle("Note").padding(.horizontal, 16)
+                                Card { Text(note) }
+                            }
+                        }
+                    } else if loader.failure == nil {
+                        SkeletonBlock(height: 240)
+                        Card { VStack(spacing: 14) { ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 34) } } }
                     }
-                } else if loader.failure == nil {
-                    SkeletonBlock(height: 240)
-                    Card { VStack(spacing: 14) { ForEach(0..<3, id: \.self) { _ in SkeletonBlock(height: 34) } } }
                 }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+                .pageContent()
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
-            .pageContent()
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(loader.value?.title ?? placeholderTitle)
@@ -71,7 +89,7 @@ struct RideDetailView: View {
         .task { await load() }
         .fullScreenCover(isPresented: $replaying) {
             if let ride = loader.value, let track = RideTrack(ride) {
-                ReplayView(title: ride.title, track: track)
+                ReplayView(title: ride.title, track: track, startAt: replayStart)
             }
         }
     }
@@ -82,13 +100,27 @@ struct RideDetailView: View {
     }
 }
 
-/// The whole route, muted map, Accent line, white start dot and Accent end dot.
+/// The whole route, muted map, Accent line, white start dot and Accent end dot. Jumps (#162) are
+/// orange dots, doubtful ones hollow grey; the selected one gets a ring, and a tap selects one.
 struct RouteMap: View {
     let route: [CLLocationCoordinate2D]
+    var jumps: [RideJump] = []
+    var selectedJump: Int? = nil
+    var onSelectJump: ((Int) -> Void)? = nil
 
     var body: some View {
         Map(initialPosition: .rect(boundingRect(route))) {
             MapPolyline(coordinates: route).stroke(Color.accentColor, lineWidth: 3)
+            // Doubtful first so the real ones draw on top; the selection last of all.
+            ForEach(jumpOrder, id: \.self) { i in
+                if let c = jumps[i].coordinate {
+                    Annotation("Jump \(i + 1)", coordinate: c) {
+                        JumpDot(doubtful: jumps[i].doubtful, selected: i == selectedJump)
+                            .onTapGesture { onSelectJump?(i) }
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
             if let start = route.first {
                 Annotation("Start", coordinate: start) { Circle().fill(.white).frame(width: 9, height: 9).overlay(Circle().stroke(.black.opacity(0.3))) }
                     .annotationTitles(.hidden)
@@ -100,6 +132,125 @@ struct RouteMap: View {
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .mapControlVisibility(.hidden)
+    }
+}
+
+extension RouteMap {
+    fileprivate var jumpOrder: [Int] {
+        jumps.indices.sorted { a, b in
+            let ka = (a == selectedJump ? 2 : 0) + (jumps[a].doubtful ? 0 : 1)
+            let kb = (b == selectedJump ? 2 : 0) + (jumps[b].doubtful ? 0 : 1)
+            return ka == kb ? a < b : ka < kb
+        }
+    }
+}
+
+/// The jump color: orange, apart from the Accent track (the web's --series-2).
+let jumpColor = Color(red: 0.851, green: 0.349, blue: 0.149)
+
+private struct JumpDot: View {
+    let doubtful: Bool
+    let selected: Bool
+
+    var body: some View {
+        ZStack {
+            if selected {
+                Circle().fill(jumpColor.opacity(0.2)).frame(width: 26, height: 26)
+                Circle().stroke(doubtful ? Color(.label) : jumpColor, lineWidth: 2.5).frame(width: 26, height: 26)
+            }
+            if doubtful {
+                Circle().fill(Color(.systemBackground)).frame(width: 8, height: 8).overlay(Circle().stroke(Color(.systemGray), lineWidth: 1.5))
+            } else {
+                Circle().fill(jumpColor).frame(width: 10, height: 10).overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1))
+            }
+        }
+        .frame(width: 30, height: 30)
+        .contentShape(.circle)
+    }
+}
+
+/// The ride's jumps (#162): the count with doubtful ones apart (the Edge counts rollers too), the
+/// best real jump, and the list. A tap selects a jump (and shows it on the map); the selected one
+/// can open Replay at that moment.
+private struct JumpsSection: View {
+    let jumps: [RideJump]
+    let selected: Int?
+    let canReplay: Bool
+    let select: (Int) -> Void
+    let replay: (Double) -> Void
+
+    private var best: Int? {
+        jumps.indices.filter { !jumps[$0].doubtful && jumps[$0].distanceMeters != nil }
+            .max { jumps[$0].distanceMeters! < jumps[$1].distanceMeters! }
+    }
+
+    private func feet(_ m: Double?) -> String? { m.map { "\(Format.oneDecimal(Format.feet(fromMeters: $0))) ft" } }
+    private func air(_ s: Double?) -> String? { s.map { String(format: "%.3f s air", $0) } }
+
+    var body: some View {
+        let real = jumps.filter { !$0.doubtful }.count
+        let doubtful = jumps.count - real
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle("Jumps", trailing: "\(real) \(real == 1 ? "jump" : "jumps")" + (doubtful > 0 ? " · +\(doubtful) doubtful" : ""))
+                .padding(.horizontal, 16)
+            Card {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let b = best {
+                        let j = jumps[b]
+                        Text("Best: " + [feet(j.distanceMeters), air(j.hangTimeSeconds), j.score.map { "score \(Format.whole($0))" }]
+                            .compactMap { $0 }.joined(separator: " · ") + " at \(Format.clock(j.offsetSeconds))")
+                            .font(.footnote).foregroundStyle(jumpColor)
+                            .padding(.bottom, 10)
+                            .onTapGesture { select(b) }
+                    }
+                    ForEach(jumps.indices, id: \.self) { i in
+                        row(i)
+                            .id("jump-\(i)")
+                        if i < jumps.count - 1 { Divider() }
+                    }
+                    if doubtful > 0 {
+                        Text("Doubtful: under 0.34 s of air or 5 mph. The Edge counts rollers as jumps; these stay out of the count and the best.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .padding(.top, 10)
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ i: Int) -> some View {
+        let j = jumps[i]
+        let isSel = i == selected
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(i + 1)").font(.footnote).foregroundStyle(.secondary).frame(width: 22, alignment: .leading)
+                Text([feet(j.distanceMeters), air(j.hangTimeSeconds)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.body.weight(j.doubtful ? .regular : .semibold))
+                    .foregroundStyle(j.doubtful ? .secondary : .primary)
+                Spacer()
+                if j.doubtful {
+                    Text("ROLLER?").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .overlay(Capsule().stroke(Color(.separator)))
+                }
+            }
+            HStack {
+                Text([Format.clock(j.offsetSeconds), j.score.map { "score \(Format.whole($0))" },
+                      j.speedMps.map { "\(Format.oneDecimal(Format.mph(fromMps: $0))) mph" }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+                if isSel && canReplay {
+                    Button("Replay from here ›") { replay(j.offsetSeconds) }.font(.footnote)
+                }
+            }
+            .padding(.leading, 22)
+        }
+        .monospacedDigit()
+        .padding(.vertical, 9)
+        .padding(.horizontal, 8)
+        .background(isSel ? Color.accentColor.opacity(0.12) : .clear, in: .rect(cornerRadius: 10))
+        .contentShape(.rect)
+        .onTapGesture { select(i) }
     }
 }
 

@@ -21,10 +21,12 @@ struct ReplayView: View {
     @State private var snappedPeak: Double?
     @State private var camera: MapCameraPosition
 
-    init(title: String, track: RideTrack) {
+    /// `startAt`: seconds from the start to open at (a jump picked on the ride page), clamped to the ride.
+    init(title: String, track: RideTrack, startAt: Double = 0) {
         self.title = title
         self.track = track
         figures = ReplayFigures(track)
+        _time = State(initialValue: min(max(startAt, 0), track.duration))
         _camera = State(initialValue: .rect(boundingRect(track.route)))
     }
 

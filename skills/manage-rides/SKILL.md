@@ -122,6 +122,19 @@ still worth asking about — ask before using its speed or distance in anything 
 was a drive); a ride with `excludeFromStats: true` is already settled, so leave it out of any total
 you add up yourself and don't ask again.
 
+### Jumps
+
+On Garmin Edge MTB rides, `rides_detail` carries `jumps`: every jump the Edge detected, in time
+order (`[]` for every other ride; jumps inside a cut are already left out). Each has
+`offsetSeconds` and `at`, `lat`/`lon`, `distanceMeters`, `hangTimeSeconds`, `score` (Garmin's own
+per-jump score) and `speedMps`, plus `doubtful`. Speak in feet, seconds of air and mph.
+
+- **The Edge counts rollers as jumps.** `doubtful` is true under 0.34 s of air or 5 mph. Count,
+  rank and name a "best jump" from the others only, and mention the doubtful ones apart
+  ("17 jumps, plus 4 that were probably rollers").
+- `distanceMeters` is the device's speed × hang time, not a separate measurement: hang time and
+  speed are what it actually measured.
+
 ## What this skill does NOT do
 
 - **No uploads.** FIT files arrive via the web page (today) or Curtis's daemon (later). If

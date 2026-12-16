@@ -162,7 +162,32 @@ function mtbStream() {
   return { resolutionSeconds: T, data: { t, lat, lon, altitude, speed, heartRate, distance } };
 }
 
-export const mockDetail: RideDetail = { ...mockRides[0], stream: mtbStream(), suggestedCuts: [] };
+/** Jumps along the mock track, shaped like the real Edge ones (#162): a few clean, a few doubtful rollers. */
+function mockJumps(stream: RideDetail["stream"] & {}): RideDetail["jumps"] {
+  const shapes: [number, number, number][] = [
+    // [bucket index, hang s, speed m/s]
+    [24, 0.43, 4.9], [31, 0.32, 5.6], [58, 0.47, 6.6], [77, 0.336, 4.3], [102, 0.528, 6.8], [140, 0.39, 0.99], [171, 0.41, 5.8],
+  ];
+  const started = Date.parse(mockRides[0].startedAt);
+  return shapes.map(([i, hang, v]) => {
+    const t = stream.data.t[i];
+    const doubtful = hang < 0.34 || v < 2.2352;
+    return {
+      offsetSeconds: t,
+      at: new Date(started + t * 1000).toISOString(),
+      lat: stream.data.lat?.[i] ?? null,
+      lon: stream.data.lon?.[i] ?? null,
+      distanceMeters: v * hang,
+      hangTimeSeconds: hang,
+      score: Math.round(40 + 100 * hang * 0.95 + v),
+      speedMps: v,
+      doubtful,
+    };
+  });
+}
+
+const detailStream = mtbStream();
+export const mockDetail: RideDetail = { ...mockRides[0], stream: detailStream, suggestedCuts: [], jumps: mockJumps(detailStream) };
 
 /**
  * The same ride as if its last ~7 minutes had been a recorded drive, cut (docs/archive/ride-cuts-spec.md):

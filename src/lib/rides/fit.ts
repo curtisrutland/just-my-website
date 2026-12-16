@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { Decoder, Stream } from "@garmin/fitsdk";
+import { jumpsFromMessages } from "./jumps";
 
 /**
  * FIT decode + normalize + downsample — the pure core of the ingestion pipeline (no DB, no
@@ -315,5 +316,7 @@ export function decodeFitRide(bytes: Buffer) {
     deviceSerial: num(fileId?.serialNumber) != null ? String(fileId!.serialNumber) : null,
     rawSession: jsonSafe(session),
     stream: downsampleRecords(messages.recordMesgs ?? [], startedAt),
+    // The Edge's per-jump messages (#162); [] for every file without them.
+    jumps: jumpsFromMessages(messages.jumpMesgs ?? [], startedAt),
   };
 }

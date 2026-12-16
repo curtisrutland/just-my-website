@@ -4,6 +4,15 @@ import RidesAPI
 
 typealias RideDetail = RidesAPI.Components.Schemas.RideDetail
 typealias RideSummary = RidesAPI.Components.Schemas.RideView
+/// One jump the Edge detected (#162). `doubtful` (under 0.34 s of air or 5 mph) is the server's call.
+typealias RideJump = RidesAPI.Components.Schemas.RideDetail.JumpsPayloadPayload
+
+extension RideJump {
+    var coordinate: CLLocationCoordinate2D? {
+        guard let lat, let lon else { return nil }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+}
 
 /// The downsampled stream as the screens use it: aligned channels over `t` (seconds from start),
 /// `nil` for a gap. Values convert to display units here (ft, mph); storage stays SI.

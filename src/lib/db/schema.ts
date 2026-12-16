@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -647,6 +648,34 @@ export const rideStream = pgTable(
   (t) => [uniqueIndex("ride_stream_ride_id_key").on(t.rideId)]
 );
 
+/**
+ * `ride_jump` — one row per jump the device detected (Garmin Edge MTB rides, #162). A PROJECTION of
+ * the raw file like `ride_stream`: rebuilt wholesale on reprocess, `id` + `createdAt` only, no
+ * soft-delete, cascades from the ride. Measurements only: "doubtful" (a likely roller) is computed
+ * on read (src/lib/rides/jumps.ts), never stored.
+ */
+export const rideJump = pgTable(
+  "ride_jump",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    rideId: uuid("ride_id")
+      .notNull()
+      .references(() => ride.id, { onDelete: "cascade" }),
+    // Seconds from the ride's startedAt (the stream's clock).
+    offsetSeconds: real("offset_seconds").notNull(),
+    lat: doublePrecision("lat"),
+    lon: doublePrecision("lon"),
+    // The device's speed × hang time, not a separate measurement.
+    distanceMeters: real("distance_meters"),
+    hangTimeSeconds: real("hang_time_seconds"),
+    // Garmin's per-jump score.
+    score: real("score"),
+    speedMps: real("speed_mps"),
+  },
+  (t) => [index("ride_jump_ride_id_idx").on(t.rideId, t.offsetSeconds)]
+);
+
 export type MacroFood = typeof macroFood.$inferSelect;
 export type NewMacroFood = typeof macroFood.$inferInsert;
 export type MacroEntry = typeof macroEntry.$inferSelect;
@@ -747,6 +776,7 @@ export type NewLiftingGoal = typeof liftingGoal.$inferInsert;
 export type Ride = typeof ride.$inferSelect;
 export type NewRide = typeof ride.$inferInsert;
 export type RideStream = typeof rideStream.$inferSelect;
+export type RideJump = typeof rideJump.$inferSelect;
 export type NewRideStream = typeof rideStream.$inferInsert;
 export type VitalsDay = typeof vitalsDay.$inferSelect;
 export type NewVitalsDay = typeof vitalsDay.$inferInsert;

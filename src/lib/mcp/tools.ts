@@ -225,6 +225,11 @@ export function registerTools(server: McpServer): void {
       "the recording that aren't cut yet (25 mph or faster for 30 s, grouped across stops), each `{startSeconds, " +
       "endSeconds, reason}`. A suggestion is not applied: the numbers still include it until the rider cuts it, so " +
       "mention it and ask rather than subtracting it yourself. Always empty once the rider has reviewed the ride. " +
+      "Also `jumps`: every jump the device detected (Garmin Edge MTB rides only; [] otherwise), in time order, " +
+      "each `{offsetSeconds, at, lat, lon, distanceMeters, hangTimeSeconds, score, speedMps, doubtful}`. " +
+      "`distanceMeters` is the device's speed × hang time, not a separate measurement; `score` is Garmin's own " +
+      "per-jump score. The Edge counts rollers as jumps: `doubtful` is true under 0.34 s of hang time or 5 mph, so " +
+      "count and rank only the others, and mention the doubtful ones apart. " +
       "With `stream: true` it also carries `stream`: the " +
       "recorded samples averaged into buckets of `resolutionSeconds`, as parallel arrays under `data`. `t` is " +
       "seconds from the start; the other arrays line up with it, a null means no reading in that bucket, and a " +
