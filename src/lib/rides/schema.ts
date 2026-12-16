@@ -281,6 +281,40 @@ export const rideDetailSchema = rideViewSchema.extend({
   jumps: z.array(rideJumpSchema),
 });
 
+/** A GPS box in degrees. */
+export const boundsSchema = z.object({ minLat: z.number(), minLon: z.number(), maxLat: z.number(), maxLon: z.number() });
+
+/**
+ * Where a ride went, cheaply: its GPS box from the device's session (`necLat`/`swcLat`/…), null for
+ * a ride without GPS. For finding the rides near a place without reading any stream (trails, #163).
+ */
+export const rideBoundsSchema = z.object({
+  id: z.uuid(),
+  localDate: calendarDate,
+  startedAt: isoInstant,
+  excludeFromStats: z.boolean(),
+  bounds: boundsSchema.nullable(),
+});
+
+/**
+ * A ride's track at full detail, from its raw file: every record (`t` = seconds from start, the
+ * stream's clock), the timer-running spans (the device's own moving clock), its cuts and its
+ * jumps. For work that needs every GPS point (trails, #163); heavy, so read one ride at a time.
+ */
+export const rideTrackSchema = z.object({
+  id: z.uuid(),
+  startedAt: isoInstant,
+  localDate: calendarDate,
+  t: z.array(z.number()),
+  lat: z.array(z.number().nullable()),
+  lon: z.array(z.number().nullable()),
+  /** The device odometer (m), aligned to `t`. */
+  distance: z.array(z.number().nullable()),
+  timerSpans: z.array(z.tuple([z.number(), z.number()])),
+  cuts: z.array(cutViewSchema).nullable(),
+  jumps: z.array(rideJumpSchema),
+});
+
 /** `GET /api/rides`: a page of rides. */
 export const rideListSchema = paginatedSchema(rideViewSchema);
 

@@ -167,6 +167,7 @@ a route the app doesn't need stays off the list even if it's harmless.
 | lifting | `GET /api/lifting/sessions`, `GET /api/lifting/sessions/{id}`, `GET /api/lifting/lifts/{templateId}` |
 | rides | `GET /api/rides`, `GET /api/rides/{id}` (incl. `?streams=1`), `GET /api/rides/weekly`, `GET /api/rides/stats` (§11) |
 | garage | none of its own routes yet; `garage:read` unlocks the bike fields of `GET /api/rides/stats` (§11) |
+| trails | `GET /api/trails`, `GET /api/trails/{id}`, `GET /api/trails/passes` (`trails:read`, added with the trails module, docs/trails-model.md; a phone paired before it re-pairs once to get it; until then the app reads a trails `401` as "re-pair for trails", not as a revoked token, so it never signs the app out) |
 | vitals | `GET /api/vitals/summary`, `GET /api/vitals`, `GET /api/vitals/{date}` |
 | shopping | `GET /api/shopping/list` |
 

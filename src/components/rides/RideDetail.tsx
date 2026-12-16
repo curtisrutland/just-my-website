@@ -12,6 +12,8 @@ import { RideCharts } from "./RideCharts";
 import { JumpsPanel } from "./JumpsPanel";
 import { RideMap } from "./RideMap";
 import { CutPanel, type Shade } from "./CutPanel";
+import { TrailsPanel, type TrailActions } from "./TrailsPanel";
+import type { RidePassView } from "@/lib/trails/types";
 import { ZoneBar } from "./ZoneBar";
 
 const mono = "var(--font-mono)";
@@ -32,8 +34,18 @@ export function RideDetail({
   setExcluded,
   setCuts,
   bikeSlot,
+  trails,
 }: {
   ride: RideDetailData;
+  /** The trails this ride covered and the marking actions (docs/trails-model.md). Absent in /preview. */
+  trails?: {
+    passes: RidePassView[];
+    systems: string[];
+    list: { id: string; name: string; system: string | null }[];
+    actions: TrailActions;
+    /** Start in "replace this trail's line" (arriving from a trail's page). */
+    replaceTrail?: string | null;
+  };
   /** Which bike the ride was on (garage), rendered by the page as a surface. Absent in /preview. */
   bikeSlot?: React.ReactNode;
   /** "7:46 PM" — derived server-side in the app timezone. */
@@ -60,6 +72,8 @@ export function RideDetail({
   const [excluded, setExcludedLocal] = useState(ride.excludeFromStats);
   const [pickRange, setPickRange] = useState<{ from: number; to: number } | null>(null);
   const [selectedJump, setSelectedJump] = useState<number | null>(null);
+  // A trail stretch lit on the charts and map: one being marked, or a pass picked in the list.
+  const [trailRange, setTrailRange] = useState<{ from: number; to: number } | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedNote = useRef(ride.note ?? "");
 
@@ -78,6 +92,7 @@ export function RideDetail({
     ...cutRanges.map((r) => ({ ...r, kind: "cut" as const })),
     ...ride.suggestedCuts.map((c) => ({ from: c.startSeconds, to: c.endSeconds, kind: "suggested" as const })),
     ...(pickRange ? [{ ...pickRange, kind: "pending" as const }] : []),
+    ...(trailRange ? [{ ...trailRange, kind: "trail" as const }] : []),
   ];
   const [hoverT, setHoverT] = useState<number | null>(null);
   const [playheadT, setPlayheadT] = useState<number | null>(null);
@@ -311,6 +326,25 @@ export function RideDetail({
         onPending={setPickRange}
       />
 
+      {trails && hasGps && (
+        <TrailsPanel
+          passes={trails.passes}
+          systems={trails.systems}
+          trails={trails.list}
+          stream={stream}
+          duration={recordingSeconds}
+          playheadT={playheadT}
+          actions={trails.actions}
+          replaceTrail={trails.replaceTrail}
+          onHighlight={setTrailRange}
+          onSeek={(t) => {
+            setPlaying(false);
+            setHoverT(null);
+            if (canPlay) setPlayheadT(Math.min(t, duration));
+          }}
+        />
+      )}
+
       {hasGps && stream && (
         <section style={{ marginTop: 26 }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", paddingBottom: 10 }}>
@@ -326,6 +360,7 @@ export function RideDetail({
             jumps={ride.jumps}
             selectedJump={selectedJump}
             onSelectJump={selectJump}
+            highlight={trailRange}
           />
         </section>
       )}

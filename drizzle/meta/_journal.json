@@ -134,6 +134,13 @@
       "when": 1797377753143,
       "tag": "0018_ride_jump",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797381092254,
+      "tag": "0019_trails",
+      "breakpoints": true
     }
   ]
 }

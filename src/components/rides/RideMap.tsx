@@ -4,12 +4,9 @@ import { useEffect, useRef } from "react";
 import type * as Leaflet from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { RideJumpView, RideStreamView } from "@/lib/rides/types";
+import { addBasemap } from "./basemap";
 import { jumpFt } from "./JumpsPanel";
 import type { PlayheadPosition } from "./playback";
-
-// CARTO requires a key on tile requests (keyless tiles come back watermarked "API KEY REQUIRED").
-// It is public by nature — every tile URL carries it — hence NEXT_PUBLIC_, inlined at build time.
-const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_BASEMAP_KEY;
 
 /**
  * The route map (Rides.dc.html §ROUTE): the GPS polyline in the accent color over muted CARTO
@@ -44,8 +41,11 @@ export function RideMap({
   jumps = [],
   selectedJump = null,
   onSelectJump,
+  highlight = null,
 }: {
   stream: RideStreamView;
+  /** A stretch to light up (a trail being marked, or one the ride covered), in the trail color. */
+  highlight?: { from: number; to: number } | null;
   /** Jumps (#162): solid markers, doubtful ones hollow and grey; clicking one selects it. */
   jumps?: RideJumpView[];
   selectedJump?: number | null;
@@ -57,8 +57,8 @@ export function RideMap({
 }) {
   const elRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
-  const tilesRef = useRef<Leaflet.TileLayer | null>(null);
-  const labelsRef = useRef<Leaflet.TileLayer | null>(null);
+  const highlightRef = useRef<Leaflet.Polyline | null>(null);
+  const trailColorRef = useRef("#199e70");
   const LRef = useRef<typeof Leaflet | null>(null);
   const playMarkerRef = useRef<Leaflet.CircleMarker | null>(null);
   const trackRef = useRef<Leaflet.LayerGroup | null>(null);
@@ -112,19 +112,26 @@ export function RideMap({
     jumpsRef.current = group;
   };
 
+  /** The highlighted stretch, drawn over the track; framed when it's out of view. */
+  const drawHighlight = (L: typeof Leaflet, map: Leaflet.Map, range: { from: number; to: number } | null) => {
+    highlightRef.current?.remove();
+    highlightRef.current = null;
+    if (!range) return;
+    const { t, lat, lon } = stream.data;
+    if (!lat || !lon) return;
+    const pts: [number, number][] = [];
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] >= range.from && t[i] <= range.to && lat[i] != null && lon[i] != null) pts.push([lat[i]!, lon[i]!]);
+    }
+    if (pts.length < 2) return;
+    highlightRef.current = L.polyline(pts, { color: trailColorRef.current, weight: 6, opacity: 0.9, lineJoin: "round", lineCap: "round" }).addTo(map);
+    const b = L.latLngBounds(pts);
+    if (!map.getBounds().contains(b)) map.fitBounds(b.pad(0.3));
+  };
+
   useEffect(() => {
     let cancelled = false;
-    let observer: MutationObserver | null = null;
-
-    // The basemap comes in two layers: the map without labels, and the labels alone in their own
-    // pane, so a filter can lift just the labels (CARTO draws them too faint to read: #868686 on
-    // #0e0e0e in dark) while roads and buildings stay muted under the track.
-    const tileUrl = (layer: "nolabels" | "only_labels") => {
-      const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
-      const key = CARTO_KEY ? `?key=${encodeURIComponent(CARTO_KEY)}` : "";
-      return `https://{s}.basemaps.cartocdn.com/${theme}_${layer}/{z}/{x}/{y}{r}.png${key}`;
-    };
-    const labelFilter = () => (document.documentElement.dataset.theme === "light" ? "brightness(0.5)" : "brightness(1.8)");
+    let stopBasemap: (() => void) | null = null;
 
     (async () => {
       const L = (await import("leaflet")).default;
@@ -143,17 +150,7 @@ export function RideMap({
 
       const map = L.map(el, { scrollWheelZoom: false, zoomControl: true });
       mapRef.current = map;
-      tilesRef.current = L.tileLayer(tileUrl("nolabels"), {
-        subdomains: "abcd",
-        maxZoom: 19,
-        attribution: "© OpenStreetMap · © CARTO",
-      }).addTo(map);
-      // Above the base tiles (200), under the track (overlay pane, 400): the ride line stays on top.
-      const labelPane = map.createPane("labels");
-      labelPane.style.zIndex = "350";
-      labelPane.style.pointerEvents = "none";
-      labelPane.style.filter = labelFilter();
-      labelsRef.current = L.tileLayer(tileUrl("only_labels"), { subdomains: "abcd", maxZoom: 19, pane: "labels" }).addTo(map);
+      stopBasemap = addBasemap(L, map);
 
       const cs = getComputedStyle(el);
       const accent = (cs.getPropertyValue("--color-accent") || "#3ad0d6").trim();
@@ -163,6 +160,7 @@ export function RideMap({
       const txt = (cs.getPropertyValue("--color-text") || "#e7eef1").trim();
       txtRef.current = txt;
       jumpColorRef.current = (cs.getPropertyValue("--series-2") || "#d95926").trim();
+      trailColorRef.current = (cs.getPropertyValue("--series-3") || "#199e70").trim();
       // Frame the riding first (with cuts, the kept part: a drive home can be miles long). The
       // view has to exist before the track's layer group is added, or Leaflet clips against
       // bounds it doesn't have yet.
@@ -171,27 +169,19 @@ export function RideMap({
       drawTrack(L, map, cuts);
       L.circleMarker(pts[0], { radius: 5, color: accent, weight: 2, fillColor: bg, fillOpacity: 1 }).addTo(map);
       L.circleMarker(pts[pts.length - 1], { radius: 4, color: txt, weight: 1, fillColor: txt, fillOpacity: 1 }).addTo(map);
+      drawHighlight(L, map, highlight);
       drawJumps(L, map, selectedJump);
       setTimeout(() => {
         if (mapRef.current === map) map.invalidateSize();
       }, 200);
-
-      // Follow the site theme toggle live (ThemeToggle stamps data-theme on <html>).
-      observer = new MutationObserver(() => {
-        tilesRef.current?.setUrl(tileUrl("nolabels"));
-        labelsRef.current?.setUrl(tileUrl("only_labels"));
-        labelPane.style.filter = labelFilter();
-      });
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     })();
 
     return () => {
       cancelled = true;
-      observer?.disconnect();
+      stopBasemap?.();
       mapRef.current?.remove();
       mapRef.current = null;
-      tilesRef.current = null;
-      labelsRef.current = null;
+      highlightRef.current = null;
       playMarkerRef.current = null;
       trackRef.current = null;
       jumpsRef.current = null;
@@ -208,6 +198,19 @@ export function RideMap({
     // drawTrack and cuts are captured fresh each render; cutsKey is the real dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cutsKey]);
+
+  // Redraw the highlighted stretch when it changes.
+  const highlightKey = highlight ? `${highlight.from}-${highlight.to}` : "";
+  useEffect(() => {
+    const L = LRef.current;
+    const map = mapRef.current;
+    if (!L || !map) return;
+    drawHighlight(L, map, highlight);
+    // Keep the jump markers on top of the new line.
+    if (jumpsRef.current) drawJumps(L, map, selectedJump);
+    // drawHighlight and highlight are captured fresh each render; the key is the real dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightKey]);
 
   // Redraw the jump markers when the selection (or the set, after a cut) changes.
   const jumpsKey = jumps.map((j) => j.offsetSeconds).join(",");

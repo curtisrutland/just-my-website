@@ -35,6 +35,8 @@ const SHADE_STYLE: Record<Shade["kind"], { fill: string; opacity: number }> = {
   cut: { fill: "var(--color-bg)", opacity: 0.72 },
   suggested: { fill: "var(--color-warning)", opacity: 0.16 },
   pending: { fill: "var(--color-accent)", opacity: 0.18 },
+  // A trail being marked, or one the ride covered (docs/trails-model.md).
+  trail: { fill: "var(--series-3)", opacity: 0.2 },
 };
 
 export function RideCharts({

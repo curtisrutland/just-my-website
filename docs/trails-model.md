@@ -130,7 +130,9 @@ Pure functions in `src/lib/trails/match.ts`, unit-tested on synthetic lines and 
    trail's start and of its end. Each start-then-end pair is a forward candidate; each end-then-
    start pair a reverse one.
 3. **Corridor check, both ways.** For a candidate stretch: (a) every trail point lies within
-   **15 m** of the ride's line (it covered the whole trail; no partial credit), and (b) at least
+   **15 m** of the ride's line (it covered the whole trail; no partial credit), except within 25 m
+   of either end, where the endpoint radius applies (a ride that turns at a junction a few meters
+   before where the marked stretch stopped has still ridden the trail), and (b) at least
    **90%** of the ride's distance in the stretch lies within 15 m of the trail (it didn't detour
    down a side trail and come back). The ride's distance over the stretch must also be within
    **±15%** of the trail's length.
@@ -139,10 +141,22 @@ Pure functions in `src/lib/trails/match.ts`, unit-tested on synthetic lines and 
    passes. Overlapping candidates keep the shortest.
 6. **Times and jumps** as in the `trail_pass` fields.
 
-**Tolerances are starting values, to be checked on your rides during the build.** Walnut Creek has
-trails running close together, which is the hard case. The build step is to mark two neighbouring
-trails there and check by eye that each finds its own passes and not the other's, then adjust. GPS
-on the Edge is typically good to a few meters under open sky, worse under tree cover.
+**Measured on your rides (2026-12-15).** Ten stretches of the 12-15 Walnut Creek ride, marked as
+trails and matched against every ride near them (32 rides read): 205 passes. How far a real pass
+strays from the marked line: median 3.2 m, 99th percentile 9.6 m, worst 11.5 m, so 15 m leaves
+margin. The rejected candidates fall in three groups:
+
+- **At the trail's very ends**, 17–22 m off. Rides turning at a junction just before where the
+  marked stretch stopped. That's what the end exception above fixes (it recovered 23 passes).
+- **One spot on one stretch, 17–19 m off on 7 rides**, all at the same point 26% along. A
+  consistent offset across rides means the marked ride took a different line there, or its GPS
+  was off. The fix is to replace the trail's line from a better ride, not to widen the corridor
+  (20 m would take those 7 but risks merging neighbouring trails).
+- **26–27 m off with only 73–77% of the ride inside**: a genuinely different line. Correctly
+  rejected.
+
+Still to check with you by eye: two neighbouring named trails at Walnut Creek, each finding its
+own passes and not the other's.
 
 ### When matching runs
 

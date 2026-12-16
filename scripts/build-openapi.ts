@@ -61,6 +61,17 @@ import {
   rideTagPatchSchema,
   rideTagViewSchema,
 } from "../src/lib/garage/schema";
+import {
+  rematchResultSchema,
+  ridePassListSchema,
+  ridePassSchema,
+  trailCreateSchema,
+  trailDetailSchema,
+  trailListSchema,
+  trailPassViewSchema,
+  trailPatchSchema,
+  trailViewSchema,
+} from "../src/lib/trails/schema";
 import { weightCreateSchema, weightEntryViewSchema, weightPatchSchema, weightRollupSchema } from "../src/lib/weight/schema";
 import { mintedTokenSchema } from "../src/lib/auth/pairing";
 
@@ -952,6 +963,94 @@ const garageSpec = {
   },
 };
 
+const trailsSpec = {
+  openapi: "3.0.3",
+  info: {
+    title: "justmy.website — trails",
+    version: "0.1.0",
+    description:
+      "Token API for the trails module (docs/trails-model.md, v1): trails marked as a stretch of one ride, and the passes " +
+      "found on every ride that covers a whole trail in either direction. A pass copies in the ride facts it needs; the " +
+      "trails module never reads rides to answer. History (counts, best and latest moving time per direction) is derived. " +
+      "Quantities are SI (s, m). Generated from Zod schemas; do not hand-edit.",
+  },
+  security: [{ bearerAuth: [] }],
+  components: {
+    securitySchemes,
+    schemas: {
+      TrailCreate: js(trailCreateSchema),
+      TrailPatch: js(trailPatchSchema),
+      ...views({
+        TrailView: trailViewSchema,
+        TrailList: trailListSchema,
+        TrailDetail: trailDetailSchema,
+        TrailPassView: trailPassViewSchema,
+        RidePass: ridePassSchema,
+        RidePassList: ridePassListSchema,
+        RematchResult: rematchResultSchema,
+      }),
+      Error: errorSchema,
+    },
+  },
+  paths: {
+    "/api/trails": {
+      get: {
+        security: deviceSecurity,
+        summary: "List trails with their history, by system then name",
+        description: "Device tokens: trails:read.",
+        parameters: [{ name: "system", in: "query", schema: { type: "string" }, description: "only this system (case-insensitive)" }],
+        responses: { ...okJson("Trails", "TrailList"), ...errorResponses },
+      },
+      post: {
+        security: [{ primaryKey: [] }],
+        summary: "Mark a trail as a stretch of one ride, and find it on every ride",
+        description:
+          "`source` is the ride and the stretch on its clock (seconds from its start, at least 30 s). The line is copied from the ride's raw file at full detail. Marking is a web action: the full-access key only. A name already used in the same system is a 409; a stretch with no GPS is a 400.",
+        requestBody: jsonBody("TrailCreate"),
+        responses: { ...createdJson("Created trail with its passes", "TrailDetail"), ...errorResponses, ...conflictResponse },
+      },
+    },
+    "/api/trails/{id}": {
+      get: {
+        security: deviceSecurity,
+        summary: "Get a trail: its line, history and every pass (newest first)",
+        description: "Device tokens: trails:read.",
+        parameters: [pathParam("id")],
+        responses: { ...okJson("Trail", "TrailDetail"), ...errorResponses },
+      },
+      patch: {
+        summary: "Rename, regroup, rate or annotate a trail; or replace its line",
+        description:
+          "`source` replaces the line from another ride's stretch and rematches every ride; that needs the full-access key (the agent token gets a 401). The other fields take either token.",
+        parameters: [pathParam("id")],
+        requestBody: jsonBody("TrailPatch"),
+        responses: { ...okJson("Updated trail", "TrailDetail"), ...errorResponses, ...conflictResponse },
+      },
+      delete: {
+        summary: "Soft/hard delete a trail (hard takes its passes)",
+        parameters: [pathParam("id"), hardParam],
+        responses: { ...noContent, ...errorResponses },
+      },
+    },
+    "/api/trails/passes": {
+      get: {
+        security: deviceSecurity,
+        summary: "The trails one ride covered, in the order it rode them",
+        description: "Device tokens: trails:read.",
+        parameters: [{ name: "rideId", in: "query", required: true, schema: { type: "string", format: "uuid" } }],
+        responses: { ...okJson("Passes with their trail", "RidePassList"), ...errorResponses },
+      },
+    },
+    "/api/trails/rematch": {
+      post: {
+        summary: "Rematch every trail against every ride (the repair and backfill sweep)",
+        description: "Reads each ride near a trail once. Drops passes of rides that no longer exist. Idempotent.",
+        responses: { ...okJson("What the sweep did", "RematchResult"), ...errorResponses },
+      },
+    },
+  },
+};
+
 const fragments = [
   ["macros", macrosSpec],
   ["weight", weightSpec],
@@ -960,6 +1059,7 @@ const fragments = [
   ["rides", ridesSpec],
   ["vitals", vitalsSpec],
   ["garage", garageSpec],
+  ["trails", trailsSpec],
 ] as const;
 
 mkdirSync("openapi", { recursive: true });

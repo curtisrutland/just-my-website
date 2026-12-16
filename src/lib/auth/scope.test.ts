@@ -32,6 +32,10 @@ import { DELETE as vitalsDelete, GET as vitalsDay } from "@/app/api/vitals/[date
 import { GET as shoppingList } from "@/app/api/shopping/list/route";
 import { GET as shoppingItems, POST as shoppingCreate } from "@/app/api/shopping/items/route";
 import { DELETE as shoppingDelete, PATCH as shoppingPatch } from "@/app/api/shopping/items/[id]/route";
+import { GET as trailsList, POST as trailCreate } from "@/app/api/trails/route";
+import { DELETE as trailDelete, GET as trailGet, PATCH as trailPatch } from "@/app/api/trails/[id]/route";
+import { GET as trailPasses } from "@/app/api/trails/passes/route";
+import { POST as trailsRematch } from "@/app/api/trails/rematch/route";
 
 /**
  * Integration: device tokens on module routes (CONVENTIONS §2, `docs/ios-app.md` §3.5) against live
@@ -361,5 +365,44 @@ describe("the weigh-in token — a phone's child credential for Siri (ios-app.md
     expect(await requireDevice(req(raw))).toMatchObject({ ok: true, device: { id, parentId: null } });
     expect((await requireDevice(req(primary))).ok).toBe(false);
     expect((await requireDevice(req(agent))).ok).toBe(false);
+  });
+});
+
+describe("trails: reads take trails:read; marking and replacing a line take the full-access key (trails-model.md)", () => {
+  const UNKNOWN = "00000000-0000-4000-8000-000000000000";
+  const body = { name: "zzz-scope trail", source: { rideId: UNKNOWN, startSeconds: 0, endSeconds: 60 } };
+
+  it("a phone (trails:read) reads the list, a trail and a ride's passes", async () => {
+    const { raw } = await phone();
+    expect((await trailsList(req(raw, "/api/trails"))).status).toBe(200);
+    expect((await trailGet(req(raw, `/api/trails/${UNKNOWN}`), ctx({ id: UNKNOWN }))).status).toBe(404); // auth passed
+    expect((await trailPasses(req(raw, `/api/trails/passes?rideId=${UNKNOWN}`))).status).toBe(200);
+  });
+
+  it("a token without trails:read is refused every trails read", async () => {
+    const { raw } = await createDeviceToken({ name: "test-scope no trails", scopes: PHONE_SCOPES.filter((s) => s !== "trails:read") });
+    expect((await trailsList(req(raw, "/api/trails"))).status).toBe(401);
+    expect((await trailPasses(req(raw, `/api/trails/passes?rideId=${UNKNOWN}`))).status).toBe(401);
+  });
+
+  it("a phone can't write trails at all", async () => {
+    const { raw } = await phone();
+    expect((await trailCreate(req(raw, "/api/trails", { method: "POST", body }))).status).toBe(401);
+    expect((await trailPatch(req(raw, `/api/trails/${UNKNOWN}`, { method: "PATCH", body: { name: "x" } }), ctx({ id: UNKNOWN }))).status).toBe(401);
+    expect((await trailDelete(req(raw, `/api/trails/${UNKNOWN}`, { method: "DELETE" }), ctx({ id: UNKNOWN }))).status).toBe(401);
+    expect((await trailsRematch(req(raw, "/api/trails/rematch", { method: "POST" }))).status).toBe(401);
+  });
+
+  it("the agent token can't mark a trail or replace its line, but may rename and soft-delete", async () => {
+    expect((await trailCreate(req(agent, "/api/trails", { method: "POST", body }))).status).toBe(401);
+    const replace = { source: { rideId: UNKNOWN, startSeconds: 0, endSeconds: 60 } };
+    expect((await trailPatch(req(agent, `/api/trails/${UNKNOWN}`, { method: "PATCH", body: replace }), ctx({ id: UNKNOWN }))).status).toBe(401);
+    expect((await trailPatch(req(agent, `/api/trails/${UNKNOWN}`, { method: "PATCH", body: { name: "x" } }), ctx({ id: UNKNOWN }))).status).toBe(404);
+    expect((await trailDelete(req(agent, `/api/trails/${UNKNOWN}`, { method: "DELETE" }), ctx({ id: UNKNOWN }))).status).toBe(404);
+    expect((await trailDelete(req(agent, `/api/trails/${UNKNOWN}?hard=true`, { method: "DELETE" }), ctx({ id: UNKNOWN }))).status).toBe(401);
+  });
+
+  it("the full-access key reaches marking (a missing ride is a 404, not a 401)", async () => {
+    expect((await trailCreate(req(primary, "/api/trails", { method: "POST", body }))).status).toBe(404);
   });
 });

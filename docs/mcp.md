@@ -45,8 +45,9 @@ only. Rules, all in `src/lib/mcp/oauth.ts` and tested in `oauth.test.ts`:
   Claude's.
 - **PKCE** with `S256` is required. There is no client secret.
 - **Scopes.** A read and a write scope per module: `macros:read`, `weight:read`, `rides:read`,
-  `lifting:read`, `vitals:read`, `shopping:read`, `garage:read`, and the same seven with `:write`.
-  Anything else asked for is dropped. Asking for nothing we offer means all fourteen. A client may
+  `lifting:read`, `vitals:read`, `shopping:read`, `garage:read`, `trails:read`, and the same eight
+  with `:write`. Anything else asked for is dropped. Asking for nothing we offer means all sixteen.
+  (A connection made before trails landed holds the older set: reconnect to add the trails scopes.) A client may
   ask for reads only and gets no write it didn't ask for.
 - **Resource** (RFC 8707). If sent, it must be this host's `/mcp`.
 - **Consent.** `/oauth/authorize` lists every scope, writes included, and where the code goes. With
@@ -122,6 +123,9 @@ Where the API has a list route and a get-by-id route, one tool serves both: an `
 | `shopping_items` | `shopping:read` | `listItems(…)`, or `getItemById(id)` | `GET /api/shopping/items`, `/items/{id}` |
 | `garage_bikes` | `garage:read` | `listBikes(…)`, or `getBike(id, window)` | `GET /api/garage/bikes`, `/bikes/{id}` |
 | `garage_rides` | `garage:read` | `listRideTags(…)` | `GET /api/garage/rides` |
+| `trails_list` | `trails:read` | `listTrails({ system })` | `GET /api/trails` |
+| `trails_detail` | `trails:read` | `getTrail(id)`, without `line` | `GET /api/trails/{id}` |
+| `trails_on_ride` | `trails:read` | `passesForRide(rideId)` | `GET /api/trails/passes?rideId=` |
 
 `rides_stats` reads two modules, as its route does: the surface glue both share is
 `src/lib/surfaces/ride-stats.ts`. A grant without `garage:read` gets the view with every bike field
@@ -172,6 +176,7 @@ carrying the reason, where the route answers 400, 404 or 409.
 | `garage_bike_save` | `garage:write` | `createBike`, or `patchBike` | `POST /api/garage/bikes`, `PATCH /bikes/{id}` |
 | `garage_tag` | `garage:write` | `tagRide` (surface glue: reads the ride, copies its facts) | the garage page's tag control |
 | `garage_apply_rules` | `garage:write` | `applyBikeRules` (every ride through `attribute`) | the garage page's "Apply rules" |
+| `trails_save` | `trails:write` | `updateTrail` with the descriptive fields only (no `source`: marking and replacing a line stay on the web) | `PATCH /api/trails/{id}` |
 | `lifting_session_save` | `lifting:write` | `patchAnnotation` | `PATCH /api/lifting/sessions/{id}` |
 | `lifting_goal_set` | `lifting:write` | `setGoal` | `POST /api/lifting/goal` |
 | `lifting_pull` | `lifting:write` | `catchUp({ pages })`, 1 to 50 (Hevy, an outside service) | `POST /api/lifting/pull` |
@@ -182,7 +187,7 @@ carrying the reason, where the route answers 400, 404 or 409.
 | `macros_batch_save` | `macros:write` | `createBatch`, or `patchBatch` (finish with `finishedOn`) | `POST /api/macros/batches`, `PATCH /batches/{id}` |
 | `macros_target_add` | `macros:write` | `createTargetProfile` | `POST /api/macros/target-profiles` |
 | `macros_usda_resolve` | `macros:write` | `resolveUsdaFood` (USDA, an outside service) | `POST /api/macros/usda/resolve` |
-| `remove` | the write scope of its `kind` | the module's soft delete: `weight_entry`, `shopping_item`, `ride`, `lifting_session`, `vitals_day` (by date), `macros_entry` | soft `DELETE` on each |
+| `remove` | the write scope of its `kind` | the module's soft delete: `weight_entry`, `shopping_item`, `ride`, `lifting_session`, `vitals_day` (by date), `macros_entry`, `trail` | soft `DELETE` on each |
 
 **Annotations.** Every write tool is `readOnlyHint: false`. Only `remove` is `destructiveHint`, so
 claude.ai asks before it runs unless Curtis sets it to always allow: one switch, not seven. Only
@@ -195,7 +200,8 @@ test to add.
 
 **The cross-module writes** (`garage_tag`, `garage_apply_rules`, and a ride's flag or cuts reaching
 its garage tag) use `src/lib/surfaces/garage-tagging.ts`, the same glue the web actions and
-`PATCH /api/rides/{id}` use.
+`PATCH /api/rides/{id}` use. A ride's flag or cuts changing, and `remove` of a ride, also rematch or
+drop its trail passes through `src/lib/surfaces/trail-matching.ts` (docs/trails-model.md).
 
 ## 5. Hosting notes
 

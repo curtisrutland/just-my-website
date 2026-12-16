@@ -48,6 +48,9 @@ const TOOLS: { name: string; scope: McpScope; args: Record<string, unknown>; key
   { name: "shopping_items", scope: "shopping:read", args: { limit: 1 }, keys: PAGE_KEYS },
   { name: "garage_bikes", scope: "garage:read", args: { from: "1971-03-01", to: "1971-03-02" }, keys: ["items"] },
   { name: "garage_rides", scope: "garage:read", args: { from: "1971-03-01", to: "1971-03-02", limit: 1 }, keys: PAGE_KEYS },
+  { name: "trails_list", scope: "trails:read", args: { system: "zzz-none" }, keys: ["items"] },
+  { name: "trails_detail", scope: "trails:read", args: { id: "00000000-0000-4000-8000-000000000000" }, skipCall: "Not found without a trail" },
+  { name: "trails_on_ride", scope: "trails:read", args: { rideId: "00000000-0000-4000-8000-000000000000" }, keys: ["items"] },
 ];
 
 let full: string;
@@ -75,9 +78,10 @@ describe("the tool list", () => {
   it("stays small enough to carry in every conversation", () => {
     // Every description is sent whenever the connector is on (#148). This is a budget, not a truth:
     // raise it on purpose, with a reason, not by accident. 22,000 → 23,000 for `rides_stats` (#143);
-    // → 44,000 for the 17 write tools (docs/mcp-writes-spec.md): 42,743 measured, reads 22,615 of it.
+    // → 44,000 for the 17 write tools (docs/mcp-writes-spec.md): 42,743 measured, reads 22,615 of it;
+    // → 46,500 for the trails module's four tools (docs/trails-model.md): 45,607 measured, trimmed first.
     const size = JSON.stringify(listed).length;
-    expect(size).toBeLessThan(44_000);
+    expect(size).toBeLessThan(46_500);
   });
 
   it("the descriptions say what a reader can't guess: units, what is summed, how to read zones", () => {
@@ -189,6 +193,7 @@ describe("refusals", () => {
       ["vitals_days", { date: "1971-03-01" }],
       ["shopping_items", { id: missing }],
       ["garage_bikes", { id: missing }],
+      ["trails_detail", { id: missing }],
     ];
     for (const [name, args] of lookups) {
       const answer = await tool(full, name, args);
@@ -209,6 +214,8 @@ describe("refusals", () => {
       ["macros_batches", { status: "stale" }],
       ["weight_rollup", { window: 3 }],
       ["garage_rides", { bikeId: "123" }],
+      ["trails_detail", { id: "123" }],
+      ["trails_on_ride", {}],
       ["rides_stats", { period: "last month" }],
       ["rides_stats", { type: "road" }],
     ];

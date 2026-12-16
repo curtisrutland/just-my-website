@@ -64,9 +64,9 @@ describe("where a code may be sent", () => {
 
 describe("scopes", () => {
   it("a read and a write scope per module, every one labelled for the consent page", () => {
-    expect(MCP_SCOPES).toHaveLength(14);
+    expect(MCP_SCOPES).toHaveLength(16);
     for (const scope of MCP_SCOPES) expect(SCOPE_LABELS[scope], scope).toBeTruthy();
-    for (const module of ["macros", "weight", "rides", "lifting", "vitals", "shopping", "garage"]) {
+    for (const module of ["macros", "weight", "rides", "lifting", "vitals", "shopping", "garage", "trails"]) {
       expect(MCP_SCOPES).toContain(`${module}:read`);
       expect(MCP_SCOPES).toContain(`${module}:write`);
     }
