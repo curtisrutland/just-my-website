@@ -17,6 +17,7 @@ import {
 import { getRide, listRides, weeklyStats } from "@/lib/rides/repo";
 import { rideStatsQuerySchema, rideTypeKeySchema } from "@/lib/rides/schema";
 import { getItemById, getList, listItems } from "@/lib/shopping/repo";
+import { getTrail, listTrails, passesForRide } from "@/lib/trails/repo";
 import { loadRideStats } from "@/lib/surfaces/ride-stats";
 import { searchFoods } from "@/lib/usda/client";
 import { getDay as getVitalsDay, getRollup as getVitalsRollup, listDays as listVitalsDays, toView as vitalsView } from "@/lib/vitals/repo";
@@ -469,6 +470,46 @@ export function registerTools(server: McpServer): void {
       ...page,
     },
     read: ({ limit, offset, ...query }) => paged({ limit, offset }, (p) => listRideTags(query, p)),
+  });
+
+  // --- Trails ---
+
+  reader(server, {
+    name: "trails_list",
+    scope: "trails:read",
+    title: "Trails",
+    description:
+      "Trails marked on a ride, each found on every ride covering the WHOLE trail either way. `system` is the park; " +
+      "`difficulty` the posted rating (`green`…`double_black`) or null. `history`: `passes` (laps count), `rides`, " +
+      "`lastRiddenOn`, real `jumps`, and `forward` (as marked) / `reverse`, each `{passes, best, latest}` in moving " +
+      "seconds, null if never ridden that way. Never mix directions.",
+    input: { system: z.string().min(1).optional() },
+    read: async ({ system }) => ({ items: await listTrails({ system }) }),
+  });
+
+  reader(server, {
+    name: "trails_detail",
+    scope: "trails:read",
+    title: "One trail and every pass",
+    description:
+      "A trail as in `trails_list` plus `passes`, newest first: `rideId`, `rideLocalDate`, `direction`, " +
+      "`startSeconds` on the ride's clock, `movingSeconds`, `elapsedSeconds`, `jumps`, `doubtfulJumps`.",
+    input: { id },
+    read: async ({ id: target }) => {
+      const t = await getTrail(target);
+      if (!t) return NOT_FOUND;
+      const { line: _line, ...rest } = t;
+      return rest;
+    },
+  });
+
+  reader(server, {
+    name: "trails_on_ride",
+    scope: "trails:read",
+    title: "Trails a ride covered",
+    description: "One ride's passes in ride order, as in `trails_detail`, each with its `trail`.",
+    input: { rideId: id },
+    read: async ({ rideId }) => ({ items: await passesForRide(rideId) }),
   });
 
   registerWriteTools(server);

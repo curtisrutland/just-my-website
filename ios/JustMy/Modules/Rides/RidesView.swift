@@ -37,7 +37,12 @@ struct RidesView<Header: View>: View {
         .background(Color(.systemGroupedBackground))
         .navigationDestination(for: RideSummary.self) { RideDetailView(summary: $0) }
         .navigationDestination(for: StatsRoute.self) { _ in RideStatsView() }
+        .navigationDestination(for: TrailsRoute.self) { _ in TrailsView() }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink(value: TrailsRoute()) { Image(systemName: "signpost.right.and.left") }
+                    .accessibilityLabel("Trails")
+            }
             ToolbarItem(placement: .primaryAction) {
                 NavigationLink(value: StatsRoute()) { Image(systemName: "chart.bar") }
                     .accessibilityLabel("Riding stats")

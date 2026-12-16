@@ -4,7 +4,7 @@
 // hand-written glue — the bearer-token middleware and the one place clients are constructed.
 import PackageDescription
 
-let modules = ["MacrosAPI", "WeightAPI", "LiftingAPI", "RidesAPI", "VitalsAPI", "ShoppingAPI"]
+let modules = ["MacrosAPI", "WeightAPI", "LiftingAPI", "RidesAPI", "VitalsAPI", "ShoppingAPI", "TrailsAPI"]
 
 let runtime: [Target.Dependency] = [
     .product(name: "OpenAPIRuntime", package: "swift-openapi-runtime"),

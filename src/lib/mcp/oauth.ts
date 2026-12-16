@@ -26,6 +26,7 @@ export const MCP_READ_SCOPES = [
   "vitals:read",
   "shopping:read",
   "garage:read",
+  "trails:read",
 ] as const;
 export const MCP_WRITE_SCOPES = [
   "macros:write",
@@ -35,6 +36,7 @@ export const MCP_WRITE_SCOPES = [
   "vitals:write",
   "shopping:write",
   "garage:write",
+  "trails:write",
 ] as const;
 export const MCP_SCOPES = [...MCP_READ_SCOPES, ...MCP_WRITE_SCOPES] as const;
 export type McpScope = (typeof MCP_SCOPES)[number];
@@ -49,6 +51,7 @@ export const SCOPE_LABELS: Record<McpScope, string> = {
   "vitals:read": "Read your daily watch measurements: sleep, heart rate, HRV, steps",
   "shopping:read": "Read your shopping list",
   "garage:read": "Read your bikes and which bike each ride was on",
+  "trails:read": "Read your trails, each one's history, and which trails a ride covered",
   "macros:write": "Log, correct and remove food entries; add and change foods, batches and targets",
   "weight:write": "Log, correct and remove weigh-ins",
   "rides:write": "Name and annotate rides, cut or leave them out of stats, and remove a ride",
@@ -56,6 +59,7 @@ export const SCOPE_LABELS: Record<McpScope, string> = {
   "vitals:write": "Re-read a day's watch measurements from its file, or remove a day",
   "shopping:write": "Add, change, check off and remove shopping items",
   "garage:write": "Add and change bikes, put rides on bikes, and apply your bike rules",
+  "trails:write": "Rename, label and remove trails (marking a trail stays on the website)",
 };
 
 export const OAUTH_PATHS = {

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { refreshRideTag } from "@/lib/surfaces/garage-tagging";
+import { forgetRideQuietly, matchRideQuietly } from "@/lib/surfaces/trail-matching";
 import { requireBearer, requirePrimary, requireScope } from "@/lib/auth/tokens";
 import { errorResponse, notFound, parseJson } from "@/lib/http/errors";
 import { noContent, ok } from "@/lib/http/responses";
@@ -45,7 +46,10 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     throw e;
   }
   if (!ride) return notFound("Ride not found");
-  if (parsed.data.excludeFromStats !== undefined || parsed.data.cuts !== undefined) await refreshRideTag(ride);
+  if (parsed.data.excludeFromStats !== undefined || parsed.data.cuts !== undefined) {
+    await refreshRideTag(ride);
+    await matchRideQuietly(ride.id);
+  }
   return ok(ride);
 }
 
@@ -59,10 +63,13 @@ export async function DELETE(request: NextRequest, { params }: Ctx) {
   if (!auth.ok) return auth.response;
   const id = (await params).id;
   if (!hard) {
-    return (await softDeleteRide(id)) ? noContent() : notFound("Ride not found");
+    if (!(await softDeleteRide(id))) return notFound("Ride not found");
+    await forgetRideQuietly(id);
+    return noContent();
   }
   const row = await hardDeleteRide(id);
   if (!row) return notFound("Ride not found");
+  await forgetRideQuietly(id);
   await deleteRideFile(row.blobKey);
   return noContent();
 }

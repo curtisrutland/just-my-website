@@ -859,3 +859,76 @@ export type NewGarageBike = typeof garageBike.$inferInsert;
 export type GarageProfile = typeof garageProfile.$inferSelect;
 export type GarageRide = typeof garageRide.$inferSelect;
 export type NewGarageRide = typeof garageRide.$inferInsert;
+
+// --- Trails (docs/trails-model.md) -------------------------------------------------------------
+
+/**
+ * `trail` — a trail Curtis named by marking a stretch of one ride. A logging module's own facts:
+ * the name and labels (the human layer) and the line, copied at full detail from the marked ride's
+ * raw file and fixed until he replaces it from another ride. `line` runs in the direction it was
+ * marked ("forward"). `bounds` is derived from `line` at write time so candidate filtering is one
+ * box test. `source` says where the line came from; `lineVersion` bumps when it's replaced.
+ */
+export const trail = pgTable(
+  "trail",
+  {
+    ...auditColumns(),
+    name: text("name").notNull(),
+    // Free-text grouping ("Walnut Creek"); null = ungrouped.
+    system: text("system"),
+    // green | blue | black | double_black (enforced by Zod); the trail's posted rating. Null = not set.
+    difficulty: text("difficulty"),
+    note: text("note"),
+    line: jsonb("line").notNull(),
+    lengthMeters: real("length_meters").notNull(),
+    bounds: jsonb("bounds").notNull(),
+    source: jsonb("source").notNull(),
+    lineVersion: integer("line_version").notNull().default(1),
+  },
+  (t) => [
+    // A name is unique within its system (two "Main Loop"s can live in different parks).
+    uniqueIndex("trail_name_key")
+      .on(sql`lower(${t.name})`, sql`lower(coalesce(${t.system}, ''))`)
+      .where(sql`${t.deletedAt} is null`),
+  ]
+);
+
+/**
+ * `trail_pass` — one time a ride covered a whole trail. A projection: written only by the matching
+ * surface (`src/lib/surfaces/trail-matching.ts`), rebuilt wholesale per trail or per ride, never by
+ * a person. `rideId` is the ride's id in the rides module, opaque (no foreign key, CONVENTIONS §9);
+ * the ride facts a pass needs are copied in when it's matched, never read live.
+ */
+export const trailPass = pgTable(
+  "trail_pass",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    trailId: uuid("trail_id")
+      .notNull()
+      .references(() => trail.id, { onDelete: "cascade" }),
+    rideId: uuid("ride_id").notNull(),
+    lineVersion: integer("line_version").notNull(),
+    // forward | reverse (enforced by Zod): against the direction the trail was marked.
+    direction: text("direction").notNull(),
+    startSeconds: real("start_seconds").notNull(),
+    endSeconds: real("end_seconds").notNull(),
+    movingSeconds: real("moving_seconds").notNull(),
+    elapsedSeconds: real("elapsed_seconds").notNull(),
+    distanceMeters: real("distance_meters").notNull(),
+    jumps: integer("jumps").notNull(),
+    doubtfulJumps: integer("doubtful_jumps").notNull(),
+    rideLocalDate: date("ride_local_date", { mode: "string" }).notNull(),
+    rideStartedAt: timestamp("ride_started_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("trail_pass_trail_idx").on(t.trailId, t.rideStartedAt),
+    index("trail_pass_ride_idx").on(t.rideId),
+    uniqueIndex("trail_pass_key").on(t.trailId, t.rideId, t.startSeconds),
+  ]
+);
+
+export type Trail = typeof trail.$inferSelect;
+export type NewTrail = typeof trail.$inferInsert;
+export type TrailPass = typeof trailPass.$inferSelect;
+export type NewTrailPass = typeof trailPass.$inferInsert;

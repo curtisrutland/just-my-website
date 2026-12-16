@@ -11,6 +11,7 @@ import { CutError, ingestFitFile, updateRide } from "@/lib/rides/ingest";
 import { softDeleteRide } from "@/lib/rides/repo";
 import { ridePatchSchema } from "@/lib/rides/schema";
 import { refreshRideTag, rideFacts } from "@/lib/surfaces/garage-tagging";
+import { forgetRideQuietly, matchRideQuietly } from "@/lib/surfaces/trail-matching";
 
 /**
  * Rides web write paths (CONVENTIONS §1): the UI writes through the SAME pipeline as the token
@@ -49,8 +50,11 @@ export async function uploadFitAction(formData: FormData): Promise<UploadOutcome
     } catch (e) {
       console.error("garage attribute after upload failed", e);
     }
+    // Find the trails it rode (docs/trails-model.md); best-effort the same way.
+    if (!deduped) await matchRideQuietly(ride.id);
     revalidatePath("/rides");
     revalidatePath("/garage");
+    revalidatePath("/trails");
     return deduped
       ? { file: file.name, status: "deduped", detail: `already have this one · ${rideTitle(ride)}` }
       : { file: file.name, status: "ingested", detail: `new ride · ${rideTitle(ride)}` };
@@ -88,6 +92,8 @@ export async function setExcludeFromStatsAction(id: string, excludeFromStats: bo
   await requireUser();
   const ride = await updateRide(id, ridePatchSchema.parse({ excludeFromStats }));
   if (ride) await refreshRideTag(ride);
+  if (ride) await matchRideQuietly(id);
+  revalidatePath("/trails");
   revalidatePath(`/rides/${id}`);
   revalidatePath("/rides");
   revalidatePath("/rides/stats");
@@ -111,10 +117,12 @@ export async function setCutsAction(id: string, cuts: Cut[] | null): Promise<{ e
     throw e;
   }
   if (ride) await refreshRideTag(ride);
+  if (ride) await matchRideQuietly(id);
   revalidatePath(`/rides/${id}`);
   revalidatePath("/rides");
   revalidatePath("/rides/stats");
   revalidatePath("/garage");
+  revalidatePath("/trails");
   return {};
 }
 
@@ -122,6 +130,7 @@ export async function setCutsAction(id: string, cuts: Cut[] | null): Promise<{ e
  *  as a fresh row. */
 export async function deleteRideAction(id: string) {
   await requireUser();
-  await softDeleteRide(id);
+  if (await softDeleteRide(id)) await forgetRideQuietly(id);
   revalidatePath("/rides");
+  revalidatePath("/trails");
 }

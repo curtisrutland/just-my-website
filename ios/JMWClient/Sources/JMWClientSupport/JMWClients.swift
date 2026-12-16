@@ -5,6 +5,7 @@ import OpenAPIRuntime
 import OpenAPIURLSession
 import RidesAPI
 import ShoppingAPI
+import TrailsAPI
 import VitalsAPI
 import WeightAPI
 
@@ -17,6 +18,7 @@ public struct JMWClients: Sendable {
     public let rides: RidesAPI.Client
     public let vitals: VitalsAPI.Client
     public let shopping: ShoppingAPI.Client
+    public let trails: TrailsAPI.Client
 
     /// `onUnauthorized` fires on any `401` from any module (a revoked token); leave it nil for the
     /// pairing check, which reads the status itself.
@@ -37,6 +39,13 @@ public struct JMWClients: Sendable {
         rides = .init(serverURL: server, configuration: configuration, transport: transport, middlewares: middlewares)
         vitals = .init(serverURL: server, configuration: configuration, transport: transport, middlewares: middlewares)
         shopping = .init(serverURL: server, configuration: configuration, transport: transport, middlewares: middlewares)
+        // Trails came after the first phones were paired: a token without `trails:read` gets a 401 here
+        // that means "re-pair for trails", not "revoked", so this client never signs the app out. A
+        // revoked token still does, on its first read of any other module.
+        trails = .init(
+            serverURL: server, configuration: configuration, transport: transport,
+            middlewares: [BearerTokenMiddleware(token: pairing.token)]
+        )
     }
 
     public enum CheckResult: Equatable, Sendable {

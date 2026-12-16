@@ -17,7 +17,7 @@ cd "$repo"
 
 npm run --silent openapi:build
 
-modules=(macros weight lifting rides vitals shopping)
+modules=(macros weight lifting rides vitals shopping trails)
 for module in "${modules[@]}"; do
   name="$(tr '[:lower:]' '[:upper:]' <<< "${module:0:1}")${module:1}API"
   out="ios/JMWClient/Sources/$name/Generated"

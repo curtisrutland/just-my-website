@@ -29,6 +29,8 @@ export const MODULE_SCOPES = [
   // Only the bike fields of GET /api/rides/stats so far (docs/ios-app.md §11); garage routes join
   // the allowlist when a garage screen does.
   "garage:read",
+  // The trails routes' reads (docs/trails-model.md, docs/ios-app.md §3.4).
+  "trails:read",
   "weight:write",
   "shopping:write",
 ] as const;
@@ -54,6 +56,7 @@ export const PHONE_SCOPES: ModuleScope[] = [
   "vitals:read",
   "shopping:read",
   "garage:read",
+  "trails:read",
   "weight:write",
   "shopping:write",
 ];

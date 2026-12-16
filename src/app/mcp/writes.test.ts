@@ -33,6 +33,7 @@ const WRITES: { name: string; scope: McpScope; args: Record<string, unknown> }[]
   { name: "garage_bike_save", scope: "garage:write", args: { id: randomUUID(), note: "x" } },
   { name: "garage_tag", scope: "garage:write", args: { activityId: randomUUID(), bikeId: null } },
   { name: "garage_apply_rules", scope: "garage:write", args: {} },
+  { name: "trails_save", scope: "trails:write", args: { id: randomUUID(), note: "x" } },
   { name: "lifting_session_save", scope: "lifting:write", args: { id: randomUUID(), focus: "push" } },
   { name: "lifting_goal_set", scope: "lifting:write", args: { statement: "x", effectiveFrom: "1972-01-01" } },
   { name: "lifting_pull", scope: "lifting:write", args: {} },

@@ -135,6 +135,25 @@ per-jump score) and `speedMps`, plus `doubtful`. Speak in feet, seconds of air a
 - `distanceMeters` is the device's speed × hang time, not a separate measurement: hang time and
   speed are what it actually measured.
 
+### Trails
+
+Curtis names the trails he rides by marking a stretch of one ride on the website; from then on a
+trail is recognised on every ride that covers the **whole** trail, either way round (part of a
+trail doesn't count). Read them with `trails_list` (each trail's `history`), `trails_detail` (every
+pass) and `trails_on_ride` (which trails one ride covered).
+
+- **Directions are separate.** `forward` is the way it was marked, `reverse` the other. Never
+  compare or mix a forward time with a reverse one; say which way ("2:01 as marked, 1:48 reversed").
+- **Times are moving time** (`movingSeconds`, the device timer running), with `elapsedSeconds`
+  beside it. A lap is its own pass: "ridden 14 times" counts passes, `rides` counts rides.
+- `jumps` on a trail are the real ones; `doubtfulJumps` are the probable rollers (see Jumps).
+- `difficulty` is the trail's posted ski-slope rating (green, blue, black, double black) as Curtis
+  entered it: quote it, never judge or infer one.
+- You may rename a trail, set its `system` (the park), `difficulty` or `note` with `trails_save`, and
+  hide one with `remove` (`kind: "trail"`). **Marking a trail or replacing its line is web-only**:
+  if he asks, point him to the ride's page ("mark a trail") or the trail's page ("replace it from a
+  ride").
+
 ## What this skill does NOT do
 
 - **No uploads.** FIT files arrive via the web page (today) or Curtis's daemon (later). If

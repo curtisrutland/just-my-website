@@ -11,6 +11,9 @@ import { getEntryByDay, hardDeleteEntry } from "@/lib/weight/repo";
 import { hardDeleteItem } from "@/lib/shopping/repo";
 import { listEntries } from "@/lib/macros/repo";
 import { paginatedSchema } from "./view-schemas";
+import { ridePassListSchema, trailDetailSchema, trailListSchema } from "@/lib/trails/schema";
+import { hardDeleteTrail, listTrails } from "@/lib/trails/repo";
+import { rideBounds } from "@/lib/rides/repo";
 
 import { GET as macrosDay } from "@/app/api/macros/days/[date]/route";
 import { GET as weightRollup } from "@/app/api/weight/rollup/route";
@@ -29,6 +32,9 @@ import { GET as vitalsSummary } from "@/app/api/vitals/summary/route";
 import { GET as shoppingList } from "@/app/api/shopping/list/route";
 import { POST as shoppingCreate } from "@/app/api/shopping/items/route";
 import { PATCH as shoppingPatch } from "@/app/api/shopping/items/[id]/route";
+import { GET as trailsList, POST as trailCreate } from "@/app/api/trails/route";
+import { GET as trailGet, PATCH as trailPatch } from "@/app/api/trails/[id]/route";
+import { GET as trailPasses } from "@/app/api/trails/passes/route";
 
 /**
  * Response contract (#80): every operation the iOS app may call (`docs/ios-app.md` §3.4) returns
@@ -44,8 +50,12 @@ import { PATCH as shoppingPatch } from "@/app/api/shopping/items/[id]/route";
  */
 const WEIGHT_DAY = "1990-01-02";
 const shoppingIds: string[] = [];
+const trailIds: string[] = [];
 
 afterAll(async () => {
+  for (const id of trailIds) await hardDeleteTrail(id);
+  // A run cut short after creating it, before its id came back: find it by name.
+  for (const t of await listTrails({ system: "zzz-contract" })) await hardDeleteTrail(t.id);
   const w = await getEntryByDay(WEIGHT_DAY);
   if (w) await hardDeleteEntry(w.id);
   for (const id of shoppingIds) await hardDeleteItem(id);
@@ -144,4 +154,32 @@ describe("response contract — the iOS allowlist", () => {
     const list = await expectContract(shoppingList(req("/api/shopping/list")), shoppingListSchema);
     expect(list.recentlyBought.some((i) => i.id === item.id)).toBe(true);
   });
+
+  it("trails: mark one on a real ride (hard-deleted after), its detail, the list, a ride's passes", async () => {
+    // A 2-minute stretch of the newest ride with GPS that's long enough: it finds itself at least.
+    const source = (await rideBounds()).reverse().find((r) => r.bounds && !r.excludeFromStats)!;
+    const t = await expectContract(
+      trailCreate(
+        req("/api/trails", {
+          method: "POST",
+          body: { name: "zzz-contract trail", system: "zzz-contract", source: { rideId: source.id, startSeconds: 600, endSeconds: 720 } },
+        })
+      ),
+      trailDetailSchema,
+      201
+    );
+    trailIds.push(t.id);
+    expect(t.passes.some((p) => p.rideId === source.id)).toBe(true);
+    expect(t.history.forward).not.toBeNull();
+    await expectContract(trailGet(req(`/api/trails/${t.id}`), ctx({ id: t.id })), trailDetailSchema);
+    await expectContract(
+      trailPatch(req(`/api/trails/${t.id}`, { method: "PATCH", body: { difficulty: "blue", note: "contract" } }), ctx({ id: t.id })),
+      trailDetailSchema
+    );
+    const list = await expectContract(trailsList(req("/api/trails?system=zzz-contract")), trailListSchema);
+    expect(list.items.map((i) => i.id)).toEqual([t.id]);
+    const passes = await expectContract(trailPasses(req(`/api/trails/passes?rideId=${source.id}`)), ridePassListSchema);
+    expect(passes.items.some((p) => p.trail.id === t.id)).toBe(true);
+    // Marking reads every ride near the trail (a raw file each), so it takes several seconds.
+  }, 90_000);
 });

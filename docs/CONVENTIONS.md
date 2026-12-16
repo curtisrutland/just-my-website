@@ -86,7 +86,7 @@ departure of its own.
   `/mcp` and the token endpoint and **nowhere else**: grants live in their own table, so a grant
   never passes `requireScope`, `bearerAuth` or `primaryKey`, and no API or device token opens `/mcp`.
 - A grant holds a read and a write scope per module (`macros:read`, `macros:write`, … through
-  `garage:read`, `garage:write`), each shown on the consent page. A write tool runs only under its
+  `trails:read`, `trails:write`), each shown on the consent page. A write tool runs only under its
   module's write scope. No tool can hard-delete; `remove` is a soft delete, as for the agent token.
 - Four endpoints answer without a bearer token, all outside `/api` so that "the API is token-only"
   stays true without exception: the two `/.well-known/` discovery documents, `POST /oauth/register`
@@ -218,7 +218,7 @@ A module is one of two kinds:
 
 - **Logging modules** own facts. Each records something (what was eaten, a weigh-in, a ride
   file, a night's sleep, a shopping line) and answers reads about it. Today: macros, weight,
-  shopping, lifting, rides, vitals (and garage, when it lands).
+  shopping, lifting, rides, vitals, garage, trails.
 - **Interpretive modules** own reads *about* other modules' facts: a ride interpreted with the
   night's sleep and the training goal in view, a daily health summary. They have no facts of their
   own. None exists server-side yet; `manage-health` is the skill-layer one (below).

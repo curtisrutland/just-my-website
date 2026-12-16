@@ -5,6 +5,7 @@ import { errorResponse, validationError } from "@/lib/http/errors";
 import { created, ok } from "@/lib/http/responses";
 import { FitDecodeError } from "@/lib/rides/fit";
 import { ingestFitFile } from "@/lib/rides/ingest";
+import { matchRideQuietly } from "@/lib/surfaces/trail-matching";
 
 /**
  * POST /api/rides/upload — the FIT ingest route. Body is the RAW FIT binary
@@ -38,6 +39,9 @@ export async function POST(request: NextRequest) {
 
   try {
     const { ride, deduped } = await ingestFitFile(bytes);
+    // Find the trails it rode (docs/trails-model.md). Best-effort: the upload stands either way and
+    // the rematch sweep repairs a miss.
+    if (!deduped) await matchRideQuietly(ride.id);
     return deduped
       ? ok({ ...ride, deduped: true })
       : created({ ...ride, deduped: false }, `/api/rides/${ride.id}`);

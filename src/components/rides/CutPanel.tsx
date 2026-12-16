@@ -9,7 +9,7 @@ const mono = "var(--font-mono)";
 const REASONS: Cut["reason"][] = ["drive", "walk", "other"];
 
 /** A range of the ride being shown on the charts: a cut, the detector's suggestion, or one being picked. */
-export type Shade = { from: number; to: number; kind: "cut" | "suggested" | "pending" };
+export type Shade = { from: number; to: number; kind: "cut" | "suggested" | "pending" | "trail" };
 
 /** Distance and top speed of a range of the stream, for the banner and the cut list. */
 function rangeStats(stream: RideStreamView | null, from: number, to: number) {

@@ -9,6 +9,7 @@ import type { FitRide } from "./schema";
 import type {
   RecordedFacts,
   RideDetail,
+  RideBoundsView,
   RideJumpView,
   RideStreamView,
   RideView,
@@ -299,6 +300,40 @@ export async function weeklyStats({ weeks, sport }: { weeks: number; sport?: str
       avgPowerWatts: r.avgPowerWatts == null ? null : Number(r.avgPowerWatts),
     })),
   };
+}
+
+/**
+ * Every live ride's GPS box, from the session the device wrote (`necLat`/`necLong`/`swcLat`/
+ * `swcLong`, semicircles, present on both of Curtis's devices). Null for a ride without GPS. Oldest
+ * first. Reads four numbers per ride, never a stream.
+ */
+export async function rideBounds(): Promise<RideBoundsView[]> {
+  const deg = (key: string) => sql<number | null>`((${ride.rawSession}->>${key})::float8 * 180.0 / 2147483648.0)`;
+  const rows = await db
+    .select({
+      id: ride.id,
+      localDate: ride.localDate,
+      startedAt: ride.startedAt,
+      excludeFromStats: ride.excludeFromStats,
+      maxLat: deg("necLat"),
+      maxLon: deg("necLong"),
+      minLat: deg("swcLat"),
+      minLon: deg("swcLong"),
+    })
+    .from(ride)
+    .where(live())
+    .orderBy(ride.startedAt);
+  return rows.map((r) => {
+    const box = [r.minLat, r.minLon, r.maxLat, r.maxLon].map((v) => (v == null ? null : Number(v)));
+    const ok = box.every((v) => v != null && Number.isFinite(v));
+    return {
+      id: r.id,
+      localDate: r.localDate,
+      startedAt: r.startedAt.toISOString(),
+      excludeFromStats: r.excludeFromStats,
+      bounds: ok ? { minLat: box[0]!, minLon: box[1]!, maxLat: box[2]!, maxLon: box[3]! } : null,
+    };
+  });
 }
 
 // --- The human layer + lifecycle ---

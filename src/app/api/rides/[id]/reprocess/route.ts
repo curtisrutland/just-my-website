@@ -5,6 +5,7 @@ import { errorResponse, notFound, validationError } from "@/lib/http/errors";
 import { ok } from "@/lib/http/responses";
 import { FitDecodeError } from "@/lib/rides/fit";
 import { reprocessRideFromBlob } from "@/lib/rides/ingest";
+import { matchRideQuietly } from "@/lib/surfaces/trail-matching";
 
 /**
  * POST /api/rides/{id}/reprocess — re-decode the stored raw FIT and rewrite every fact column
@@ -21,6 +22,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const result = await reprocessRideFromBlob((await params).id);
     switch (result.status) {
       case "ok":
+        // The track may have changed: rematch its trails (best-effort).
+        await matchRideQuietly(result.ride.id);
         return ok(result.ride);
       case "not_found":
         return notFound("Ride not found");

@@ -31,6 +31,9 @@ import { ridePatchSchema } from "@/lib/rides/schema";
 import { addItem, patchItem, softDeleteItem } from "@/lib/shopping/repo";
 import { shoppingCreateSchema, shoppingPatchSchema } from "@/lib/shopping/schema";
 import { applyBikeRules, refreshRideTag, tagRide } from "@/lib/surfaces/garage-tagging";
+import { forgetRideQuietly, matchRideQuietly, updateTrail } from "@/lib/surfaces/trail-matching";
+import { softDeleteTrail, TrailError } from "@/lib/trails/repo";
+import { trailFieldsPatchSchema, trailFieldsSchema } from "@/lib/trails/schema";
 import { resolveUsdaFood } from "@/lib/usda/resolve";
 import { normalizeGarminDay } from "@/lib/vitals/normalize";
 import { getRawPayload, softDeleteDay, toView as vitalsView, upsertDay } from "@/lib/vitals/repo";
@@ -53,6 +56,7 @@ import { date, id, NOT_FOUND, Refused, type WriteRefusal, writer } from "./tool-
 const garageRefusal: WriteRefusal = (e) => (e instanceof GarageError ? `Not saved: ${e.message}` : null);
 const macrosRefusal: WriteRefusal = (e) => (e instanceof MacroDomainError ? `Not saved: ${e.message}` : null);
 const cutRefusal: WriteRefusal = (e) => (e instanceof CutError ? `Not saved: ${e.message}` : null);
+const trailRefusal: WriteRefusal = (e) => (e instanceof TrailError ? `Not saved: ${e.message}` : null);
 
 /** A change with nothing in it is a mistake worth saying, not a silent no-op. */
 function changes<T extends Record<string, unknown>>(fields: T): T {
@@ -82,10 +86,19 @@ const entryFields = {
 const REMOVABLE = {
   weight_entry: { scope: "weight:write", byDate: false, remove: softDeleteWeightEntry },
   shopping_item: { scope: "shopping:write", byDate: false, remove: softDeleteItem },
-  ride: { scope: "rides:write", byDate: false, remove: softDeleteRide },
+  ride: {
+    scope: "rides:write",
+    byDate: false,
+    remove: async (id: string) => {
+      const gone = await softDeleteRide(id);
+      if (gone) await forgetRideQuietly(id);
+      return gone;
+    },
+  },
   lifting_session: { scope: "lifting:write", byDate: false, remove: softDeleteSession },
   vitals_day: { scope: "vitals:write", byDate: true, remove: softDeleteDay },
   macros_entry: { scope: "macros:write", byDate: false, remove: softDeleteMacroEntry },
+  trail: { scope: "trails:write", byDate: false, remove: softDeleteTrail },
 } as const;
 type Removable = keyof typeof REMOVABLE;
 
@@ -144,7 +157,10 @@ export function registerWriteTools(server: McpServer): void {
       const patch = ridePatchSchema.parse(changes(fields));
       const ride = await updateRide(target, patch);
       if (!ride) return NOT_FOUND;
-      if (patch.excludeFromStats !== undefined || patch.cuts !== undefined) await refreshRideTag(ride);
+      if (patch.excludeFromStats !== undefined || patch.cuts !== undefined) {
+        await refreshRideTag(ride);
+        await matchRideQuietly(ride.id);
+      }
       return ride;
     },
   });
@@ -183,6 +199,25 @@ export function registerWriteTools(server: McpServer): void {
       const tag = await tagRide(activityId, bikeId);
       if (tag === "no-ride") throw new Refused("Not saved: no ride has that id.");
       return tag;
+    },
+  });
+
+  // --- Trails ---
+
+  writer(server, {
+    name: "trails_save",
+    scope: "trails:write",
+    title: "Rename or label a trail",
+    description:
+      "Change a trail's `name`, `system` (\"\" clears), `difficulty` or `note`. Marking a trail or moving its line is " +
+      "web-only. Returns the trail.",
+    input: { id, ...trailFieldsSchema.partial().shape },
+    refusals: [trailRefusal],
+    write: async ({ id: target, ...fields }) => {
+      const t = await updateTrail(target, trailFieldsPatchSchema.parse(changes(fields)));
+      if (!t) return NOT_FOUND;
+      const { line: _line, ...rest } = t;
+      return rest;
     },
   });
 
@@ -365,8 +400,8 @@ export function registerWriteTools(server: McpServer): void {
     scopeFor: ({ kind }) => REMOVABLE[kind as Removable].scope,
     title: "Remove a record",
     description:
-      "Take one record away: `kind` is `weight_entry`, `shopping_item`, `ride`, `lifting_session`, `vitals_day` or " +
-      "`macros_entry`, and `id` its id (for `vitals_day`, the date). It is hidden, not erased: nothing here deletes " +
+      "Take one record away: `kind` is `weight_entry`, `shopping_item`, `ride`, `lifting_session`, `vitals_day`, " +
+      "`macros_entry` or `trail`, and `id` its id (for `vitals_day`, the date). It is hidden, not erased: nothing here deletes " +
       "permanently. Needs that module's write scope. To untag a ride use `garage_tag`; to retire a bike, " +
       "`garage_bike_save` with `retiredOn`. Returns `{removed: true}`.",
     input: {
