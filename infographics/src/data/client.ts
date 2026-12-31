@@ -4,6 +4,7 @@ import type { paths as LiftingPaths } from "./api/lifting";
 import type { paths as MacrosPaths } from "./api/macros";
 import type { paths as RidesPaths } from "./api/rides";
 import type { paths as ShoppingPaths } from "./api/shopping";
+import type { paths as TrailsPaths } from "./api/trails";
 import type { paths as VitalsPaths } from "./api/vitals";
 import type { paths as WeightPaths } from "./api/weight";
 import { cachedFetch } from "./cache";
@@ -27,6 +28,7 @@ export function createApi({ refresh = false }: { refresh?: boolean } = {}) {
     macros: module<MacrosPaths>(),
     rides: module<RidesPaths>(),
     shopping: module<ShoppingPaths>(),
+    trails: module<TrailsPaths>(),
     vitals: module<VitalsPaths>(),
     weight: module<WeightPaths>(),
   };

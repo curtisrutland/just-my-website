@@ -88,7 +88,7 @@ npm run render -- <slug>-<format>
 npm run typecheck && npm test
 ```
 
-Formats: `wide`, `tall`, `card`, `square`, `poster`. Renders land in `out/<piece>/`. Snapshots,
+Formats: `wide`, `tall`, `post`, `card`, `square`, `poster`. Renders land in `out/<piece>/`. Snapshots,
 the cache and renders are gitignored; commit the brief, `data.ts`, `Piece.tsx` and any kit change.
 
 The API base URL is production unless `JMW_BASE_URL` is set (for example

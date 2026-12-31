@@ -23,12 +23,16 @@ export function resolvePiece(name: string | undefined): string {
   return match.length === 1 ? match[0] : fail(`No piece called "${name}".`);
 }
 
-/** The piece a composition belongs to, and its format: "sample-ride-wide" → sample-ride + wide. */
+/**
+ * The piece a composition belongs to, and its format, which is always the last word:
+ * "sample-ride-wide" → sample-ride + wide. A series names its images in between:
+ * "five-bikes-1-cover-tall" → five-bikes + tall.
+ */
 export function pieceOfComposition(id: string | undefined): { piece: string; format: string } {
   if (!id) return fail("Name a composition, as <slug>-<format>.");
   const match = folders()
     .filter((f) => id.startsWith(`${slugOf(f)}-`))
     .sort((a, b) => b.length - a.length)[0];
   if (!match) return fail(`No piece owns the composition "${id}".`);
-  return { piece: match, format: id.slice(slugOf(match).length + 1) };
+  return { piece: match, format: id.slice(id.lastIndexOf("-") + 1) };
 }

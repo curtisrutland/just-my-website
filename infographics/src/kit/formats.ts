@@ -6,6 +6,7 @@
 export const FORMATS = {
   wide: { width: 1920, height: 1080, scale: 1 },
   tall: { width: 1080, height: 1920, scale: 1 },
+  post: { width: 1080, height: 1440, scale: 1 },
   card: { width: 1080, height: 1350, scale: 1 },
   square: { width: 1080, height: 1080, scale: 1 },
   poster: { width: 1080, height: 1440, scale: 5 },
