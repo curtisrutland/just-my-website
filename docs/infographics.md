@@ -268,9 +268,10 @@ in `infographics/` come first.
 | Render a video | `npm run render -- <composition>` |
 | Check the package | `npm run typecheck` and `npm test` |
 
-Compositions are named `<slug>-<format>`, for example `phantom-riders-wide`. Output goes to
-`out/<piece>/`. Flags after the composition pass through to Remotion; `--sequence` writes a
-video's frames as PNGs.
+Compositions are named `<slug>-<format>`, for example `phantom-riders-wide`. A piece that is a
+series of images names each one in between, `<slug>-<n>-<image>-<format>`, for example
+`five-bikes-1-cover-tall`: one `pieceCompositions` call per image. Output goes to `out/<piece>/`.
+Flags after the composition pass through to Remotion; `--sequence` writes a video's frames as PNGs.
 
 **A new piece** is a folder under `pieces/` and one line in `src/Root.tsx`. The project skill
 `.claude/skills/new-infographic` walks an agent through it; `pieces/2026-11-sample-ride/` is the

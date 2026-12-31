@@ -1,6 +1,7 @@
 import { onTheBike } from "../pieces/2026-11-on-the-bike/Piece";
 import { sampleRide } from "../pieces/2026-11-sample-ride/Piece";
 import { theDescent } from "../pieces/2026-11-the-descent/Piece";
+import { fiveBikes } from "../pieces/2026-12-five-bikes/Piece";
 import { whatFasterCost } from "../pieces/2026-12-what-faster-cost/Piece";
 
 /**
@@ -14,6 +15,7 @@ export function Root() {
       {theDescent}
       {onTheBike}
       {whatFasterCost}
+      {fiveBikes}
     </>
   );
 }
