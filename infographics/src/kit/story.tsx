@@ -1,15 +1,22 @@
 import type { CSSProperties, ReactNode } from "react";
+import { useVideoConfig } from "remotion";
 import { FONT } from "./fonts";
 
 /**
- * The page of an Instagram story image (`tall`, 1080 × 1920), for a piece that is a series: the
- * series name and image number, a headline, a line under it, then the picture.
+ * The page of an Instagram image, for a piece that is a series: the series name and image number, a
+ * headline, a line under it, then the picture. It serves a story (`tall`) and a post (`post`).
  */
 
-/** Instagram draws its own controls over the top and bottom of a story. Nothing that matters goes there. */
-export const SAFE = { top: 250, bottom: 340, side: 84 };
+/**
+ * The margins. Instagram draws its own controls over the top and bottom of a story, so nothing that
+ * matters goes there. A post has no controls over it, but is cropped to 3:4, so it is a shorter page.
+ */
+const SIDE = 84;
+const STORY = { top: 250, bottom: 340, side: SIDE };
+const POST = { top: 66, bottom: 64, side: SIDE };
+export const useSafe = () => (useVideoConfig().height > 1440 ? STORY : POST);
 export const STORY_WIDTH = 1080;
-export const INNER = STORY_WIDTH - 2 * SAFE.side;
+export const INNER = STORY_WIDTH - 2 * SIDE;
 
 /** Quiet text, a step brighter than the site's: a story is read at arm's length on a phone. */
 export const QUIET = "#93a2a9";
@@ -21,8 +28,9 @@ const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "O
 export const monthName = (iso: string) => MONTH[Number(iso.slice(5, 7)) - 1];
 
 export function StoryPage({ series, n, of, title, titleSize = 104, sub, children }: { series: string; n: number; of: number; title: ReactNode; titleSize?: number; sub: ReactNode; children: ReactNode }) {
+  const safe = useSafe();
   return (
-    <div style={{ position: "absolute", left: SAFE.side, right: SAFE.side, top: SAFE.top, bottom: SAFE.bottom, display: "flex", flexDirection: "column" }}>
+    <div style={{ position: "absolute", left: safe.side, right: safe.side, top: safe.top, bottom: safe.bottom, display: "flex", flexDirection: "column" }}>
       <div style={{ ...small, letterSpacing: 2, display: "flex", justifyContent: "space-between" }}>
         <span>{series.toUpperCase()}</span>
         <span>{`${n}/${of}`}</span>

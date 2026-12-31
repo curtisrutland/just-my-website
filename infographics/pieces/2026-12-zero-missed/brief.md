@@ -15,6 +15,8 @@ calories, sleep, heart rate or notes.
 ## Formats
 
 - `tall` (1080 × 1920), still, **three images** posted in order, inside Instagram's safe area.
+- `post` (1080 × 1440), still, the same three images for an Instagram post, which crops to 3:4. Added
+  31 Dec, when Curtis found the `tall` ones cut off in the app.
 
 ## Data
 
@@ -57,5 +59,5 @@ None.
 
 ```bash
 npm run data -- zero-missed --refresh
-npm run still -- zero-missed-1-streak-tall    # and 2-ups, 3-down
+npm run still -- zero-missed-1-streak-tall    # or -post; and 2-ups, 3-down
 ```

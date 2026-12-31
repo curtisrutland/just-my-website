@@ -160,7 +160,7 @@ const image = (name: string, View: FC<{ data: Snapshot }>) =>
     component: function ZeroMissed() {
       return <Stage<Snapshot> piece={PIECE}>{(data) => <View data={data} />}</Stage>;
     },
-    variants: [{ format: "tall" }],
+    variants: [{ format: "tall" }, { format: "post" }],
   });
 
 export const zeroMissed = [...image("1-streak", Streak), ...image("2-ups", Ups), ...image("3-down", Down)];

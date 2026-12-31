@@ -16,6 +16,8 @@ time, body weight or heart rate. It shows dates of single rides only on the high
 - `tall` (1080 × 1920), still, **six images** posted in order.
 - Nothing that matters goes in the top 250 px or the bottom 340 px, where Instagram draws its own
   controls. Background only.
+- `post` (1080 × 1440), still, the same six images for an Instagram post, which crops to 3:4. Added
+  31 Dec, when Curtis found the `tall` ones cut off in the app.
 
 ## Data
 
@@ -96,5 +98,5 @@ is 30 Dec; if Curtis rides on the 31st, refresh and render again.
 
 ```bash
 npm run data -- five-bikes --refresh
-npm run still -- five-bikes-1-cover-tall    # and 2-bikes, 3-weeks, 4-climb, 5-december, 6-highlights
+npm run still -- five-bikes-1-cover-tall    # or -post; and 2-bikes, 3-weeks, 4-climb, 5-december, 6-highlights
 ```

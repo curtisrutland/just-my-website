@@ -4,7 +4,7 @@ import { addDays } from "../../../src/lib/date";
 import { pieceCompositions } from "../../src/kit/compose";
 import { FONT } from "../../src/kit/fonts";
 import { Stage } from "../../src/kit/Stage";
-import { body, INNER, monthName, QUIET, SAFE, small, STORY_WIDTH as W, StoryPage } from "../../src/kit/story";
+import { body, INNER, monthName, QUIET, small, STORY_WIDTH as W, StoryPage, useSafe } from "../../src/kit/story";
 import { dark as theme } from "../../src/kit/theme";
 import { hours, mdShort, mi } from "../../src/kit/units";
 import type { BikeName, Snapshot } from "./data";
@@ -58,17 +58,19 @@ function Stack({ x, width, height, byBike, order, y, dim }: { x: number; width: 
 
 function Cover({ data }: { data: Snapshot }) {
   const band = 96;
+  const safe = useSafe();
+  const story = safe.top > 100;
   return (
     <>
-      <div style={{ position: "absolute", left: -200, width: W + 400, top: 1130, transform: "rotate(-11deg)" }}>
+      <div style={{ position: "absolute", left: -200, width: W + 400, top: story ? 1130 : 771, transform: "rotate(-11deg)" }}>
         {data.bikes.map(({ name }, i) => (
-          <div key={name} style={{ height: band, marginBottom: 12, background: fill(name), borderBottom: `12px solid ${PAINT[name].accent}`, boxSizing: "border-box", display: "flex", alignItems: "center", paddingLeft: 200 + SAFE.side + 20 - i * (band + 12) * Math.tan((11 * Math.PI) / 180), // so the names line up once tilted
+          <div key={name} style={{ height: band, marginBottom: 12, background: fill(name), borderBottom: `12px solid ${PAINT[name].accent}`, boxSizing: "border-box", display: "flex", alignItems: "center", paddingLeft: 200 + safe.side + 20 - i * (band + 12) * Math.tan((11 * Math.PI) / 180), // so the names line up once tilted
  fontFamily: FONT.display, fontWeight: 700, fontSize: 44, color: PAINT[name].ink }}>
             {name}
           </div>
         ))}
       </div>
-      <div style={{ position: "absolute", left: SAFE.side, right: SAFE.side, top: SAFE.top }}>
+      <div style={{ position: "absolute", left: safe.side, right: safe.side, top: safe.top }}>
         <div style={{ ...small, letterSpacing: 2 }}>{`${mdShort(data.window.start)} – ${mdShort(data.window.end)}, 2026`.toUpperCase()}</div>
         <div style={{ fontFamily: FONT.display, fontWeight: 700, fontSize: 142, lineHeight: 0.98, letterSpacing: -4, marginTop: 22 }}>
           Five months,
@@ -331,7 +333,7 @@ const image = (name: string, View: FC<{ data: Snapshot }>) =>
     component: function FiveBikes() {
       return <Stage<Snapshot> piece={PIECE}>{(data) => <View data={data} />}</Stage>;
     },
-    variants: [{ format: "tall" }],
+    variants: [{ format: "tall" }, { format: "post" }],
   });
 
 export const fiveBikes = [

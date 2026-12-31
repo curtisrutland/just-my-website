@@ -218,6 +218,7 @@ light for print.
 |---|---|---|
 | `wide` | 1920 × 1080 | landscape video, a screen |
 | `tall` | 1080 × 1920 | vertical video, a phone |
+| `post` | 1080 × 1440 | an Instagram post (3:4), which crops anything taller |
 | `card` | 1080 × 1350 | a still that reads well on a phone |
 | `square` | 1080 × 1080 | a still or a short loop |
 | `poster` | 5400 × 7200 | print at 18 × 24 in, 300 dpi; composed at 1080 × 1440, rendered at 5× |
@@ -233,9 +234,9 @@ needs them brings them in.
 piece's snapshot are loaded, then hands the snapshot to the piece. `pieceCompositions` registers
 a piece's compositions, one per format.
 
-**`StoryPage`** (`src/kit/story.tsx`) is the page of an Instagram story image in the `tall` format:
-series name and number, headline, a line under it, then the picture, kept clear of the top 250 px and
-bottom 340 px where Instagram draws its controls.
+**`StoryPage`** (`src/kit/story.tsx`) is the page of an Instagram image: series name and number,
+headline, a line under it, then the picture. In `tall` (a story) it keeps clear of the top 250 px and
+bottom 340 px, where Instagram draws its controls. In `post` it uses the whole 3:4 frame.
 
 **What goes in the kit:** only what a real second piece needs. The first piece may write a helper
 inline; the second piece that wants it moves it into the kit.
@@ -312,7 +313,7 @@ keeps things.
 - the brief template (§3);
 - fetch, shape, freeze, with the agent token against production (§4);
 - the rules for numbers, including that a piece may derive a labelled one-off figure (§5);
-- the five formats and the 30 fps default (§6);
+- the six formats and the 30 fps default (§6);
 - the purity rules for a composition (§7).
 
 **Decided by the scaffold (#122), with what was measured on 2026-11-16:**
