@@ -233,6 +233,10 @@ needs them brings them in.
 piece's snapshot are loaded, then hands the snapshot to the piece. `pieceCompositions` registers
 a piece's compositions, one per format.
 
+**`StoryPage`** (`src/kit/story.tsx`) is the page of an Instagram story image in the `tall` format:
+series name and number, headline, a line under it, then the picture, kept clear of the top 250 px and
+bottom 340 px where Instagram draws its controls.
+
 **What goes in the kit:** only what a real second piece needs. The first piece may write a helper
 inline; the second piece that wants it moves it into the kit.
 

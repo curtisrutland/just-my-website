@@ -1,9 +1,10 @@
 import { scaleLinear } from "d3-scale";
-import type { CSSProperties, FC, ReactNode } from "react";
+import type { FC, ReactNode } from "react";
 import { addDays } from "../../../src/lib/date";
 import { pieceCompositions } from "../../src/kit/compose";
 import { FONT } from "../../src/kit/fonts";
 import { Stage } from "../../src/kit/Stage";
+import { body, INNER, monthName, QUIET, SAFE, small, STORY_WIDTH as W, StoryPage } from "../../src/kit/story";
 import { dark as theme } from "../../src/kit/theme";
 import { hours, mdShort, mi } from "../../src/kit/units";
 import type { BikeName, Snapshot } from "./data";
@@ -12,11 +13,6 @@ import { fill, PAINT } from "./paint";
 const PIECE = "2026-12-five-bikes";
 const IMAGES = 6;
 
-// The story frame, 1080 × 1920. Instagram draws its own controls over the top and bottom.
-const W = 1080;
-const SAFE = { top: 250, bottom: 340, side: 84 };
-const INNER = W - 2 * SAFE.side;
-
 /** Curtis's own count (brief: Derived figures). No module records these. */
 const NOT_TO_BEAT = { ribsBruised: 3, helmetsRetired: 1 };
 
@@ -24,32 +20,10 @@ const EVEREST_FEET = 29_032;
 const FEET = 3.28084;
 const MILE = 1609.344;
 
-/** Quiet text, a step brighter than the site's: a story is read at arm's length on a phone. */
-const QUIET = "#93a2a9";
-
-const mono: CSSProperties = { fontFamily: FONT.mono };
-const small: CSSProperties = { ...mono, fontSize: 27, color: QUIET };
-const body: CSSProperties = { fontSize: 38, lineHeight: 1.35, color: "#a9b7bd" };
-
-const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const monthName = (iso: string) => MONTH[Number(iso.slice(5, 7)) - 1];
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 const aboutFeet = (meters: number, step: number) => (Math.round((meters * FEET) / step) * step).toLocaleString("en-US");
 
-/** The shared page: series name and number, headline, a line under it, then the picture. */
-function Page({ n, title, sub, children }: { n: number; title: string; sub: ReactNode; children: ReactNode }) {
-  return (
-    <div style={{ position: "absolute", left: SAFE.side, right: SAFE.side, top: SAFE.top, bottom: SAFE.bottom, display: "flex", flexDirection: "column" }}>
-      <div style={{ ...small, letterSpacing: 2, display: "flex", justifyContent: "space-between" }}>
-        <span>FIVE MONTHS, FIVE BIKES</span>
-        <span>{`${n}/${IMAGES}`}</span>
-      </div>
-      <div style={{ fontFamily: FONT.display, fontWeight: 700, fontSize: 104, lineHeight: 1.02, letterSpacing: -2, marginTop: 22 }}>{title}</div>
-      <div style={{ ...body, marginTop: 22 }}>{sub}</div>
-      <div style={{ flex: 1, minHeight: 0, marginTop: 44, position: "relative" }}>{children}</div>
-    </div>
-  );
-}
+const Page = (props: { n: number; title: string; sub: ReactNode; children: ReactNode }) => <StoryPage series="Five months, five bikes" of={IMAGES} {...props} />;
 
 function Legend({ bikes }: { bikes: Snapshot["bikes"] }) {
   return (
